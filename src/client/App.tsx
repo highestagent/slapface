@@ -1,22 +1,36 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ExportFormat } from '../shared/sticker';
+import type { ExportFormat, ResolvedCoinData, ResolvedTrendingItem } from '../shared/sticker';
 import { ApiModal } from './components/ApiModal';
-import { BlocksDrawer } from './components/BlocksDrawer';
-import { CanvasStage } from './components/CanvasStage';
-import { DataDrawer } from './components/DataDrawer';
-import { InspectorPanel } from './components/InspectorPanel';
-import { LeftRail } from './components/LeftRail';
-import { PackDrawer } from './components/PackDrawer';
-import { RecipesDrawer } from './components/RecipesDrawer';
-import { ShellDrawer } from './components/ShellDrawer';
+import { StickerBox } from './components/StickerBox';
+import { StickerCanvas } from './components/StickerCanvas';
 import { TopBar } from './components/TopBar';
-import { renderStickerDownload, triggerBlobDownload } from './lib/api';
-import { useStudioStore } from './state/useStudioStore';
+import {
+  fetchTopCoins,
+  fetchTrending,
+  renderStickerDownload,
+  triggerBlobDownload,
+} from './lib/api';
+import { useStudioStore, type DragDropPayload } from './state/useStudioStore';
 
 export function App() {
   const studio = useStudioStore();
   const [exporting, setExporting] = useState(false);
   const [apiModalOpen, setApiModalOpen] = useState(false);
+  const [vsCurrency, setVsCurrency] = useState('usd');
+  const [topCoins, setTopCoins] = useState<ResolvedCoinData[]>([]);
+  const [trendingNfts, setTrendingNfts] = useState<ResolvedTrendingItem[]>([]);
+
+  useEffect(() => {
+    fetchTopCoins(vsCurrency, 12)
+      .then(setTopCoins)
+      .catch(() => setTopCoins([]));
+  }, [vsCurrency]);
+
+  useEffect(() => {
+    fetchTrending()
+      .then((res) => setTrendingNfts(res.nfts))
+      .catch(() => setTrendingNfts([]));
+  }, []);
 
   const handleExport = useCallback(
     async (format: ExportFormat) => {
@@ -29,7 +43,7 @@ export function App() {
             .replace(/[^a-z0-9]+/g, '-')
             .replace(/^-+|-+$/g, '') || 'geckostamp';
         triggerBlobDownload(blob, `${slug}.${format}`);
-        studio.showToast(`Exported 512×512 ${format.toUpperCase()}`);
+        studio.showToast(`Peeled 512×512 ${format.toUpperCase()} ✨`);
       } catch (err) {
         studio.showToast(err instanceof Error ? err.message : 'Export failed');
       } finally {
@@ -39,124 +53,178 @@ export function App() {
     [studio],
   );
 
+  const handleCopyPng = useCallback(async () => {
+    setExporting(true);
+    try {
+      const blob = await renderStickerDownload(studio.spec, 'png', 512);
+      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        studio.showToast('Copied 512×512 PNG — paste right into X, Discord or TG! 🔥');
+      } else {
+        triggerBlobDownload(blob, 'geckostamp-meme.png');
+        studio.showToast('Downloaded 512×512 PNG meme ✨');
+      }
+    } catch {
+      studio.showToast('Clipboard blocked — downloading PNG instead');
+      await handleExport('png');
+    } finally {
+      setExporting(false);
+    }
+  }, [handleExport, studio]);
+
+  const handleShareX = useCallback(async () => {
+    await handleCopyPng();
+    const nft = studio.spec.sources.find((s) => s.kind === 'nft');
+    const resolvedNft = nft ? studio.resolvedSources[nft.sourceId] : undefined;
+    const floorNote =
+      resolvedNft?.kind === 'nft' && resolvedNft.floorPriceNative !== null
+        ? ` (Floor: ${resolvedNft.floorPriceNative.toFixed(2)} ${resolvedNft.nativeCurrencySymbol} live on @coingecko)`
+        : ' powered by @coingecko';
+    const text = encodeURIComponent(
+      `Just cooked a live "${studio.spec.title}" sticker${floorNote} with GeckoStamp! Paste your meme below 👇`,
+    );
+    window.open(`https://x.com/intent/tweet?text=${text}`, '_blank', 'noopener,noreferrer');
+  }, [handleCopyPng, studio.resolvedSources, studio.spec.sources, studio.spec.title]);
+
+  const handleQuickAdd = useCallback(
+    (payload: DragDropPayload) => {
+      const jitterX = Math.round((Math.random() - 0.5) * 90);
+      const jitterY = Math.round((Math.random() - 0.5) * 90);
+      studio.ensureSourceAndDrop(payload, { x: 256 + jitterX, y: 244 + jitterY });
+    },
+    [studio],
+  );
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && apiModalOpen) {
-        setApiModalOpen(false);
+      if (event.key === 'Escape') {
+        if (apiModalOpen) setApiModalOpen(false);
+        else {
+          studio.setSelectedLayerId(null);
+          studio.setTunerOpen(false);
+        }
         return;
       }
+
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
         return;
       }
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+
+      const mod = event.metaKey || event.ctrlKey;
+      if (mod && event.key.toLowerCase() === 'z') {
         event.preventDefault();
-        if (event.shiftKey) {
-          studio.redo();
-        } else {
-          studio.undo();
-        }
-      } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'e') {
+        if (event.shiftKey) studio.redo();
+        else studio.undo();
+      } else if (mod && event.key.toLowerCase() === 'd' && studio.selectedLayerId) {
+        event.preventDefault();
+        studio.duplicateLayer(studio.selectedLayerId);
+      } else if (mod && event.key.toLowerCase() === 'e') {
         event.preventDefault();
         void handleExport('webp');
+      } else if ((event.key === 'Backspace' || event.key === 'Delete') && studio.selectedLayerId) {
+        event.preventDefault();
+        studio.removeLayer(studio.selectedLayerId);
+      } else if (
+        studio.selectedLayerId &&
+        ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)
+      ) {
+        event.preventDefault();
+        const layer = studio.spec.layers.find((l) => l.id === studio.selectedLayerId);
+        if (!layer) return;
+        const step = event.shiftKey ? 12 : 4;
+        const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
+        const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0;
+        studio.updateLayer(layer.id, {
+          x: Math.max(36, Math.min(476, (layer.x ?? 256) + dx)),
+          y: Math.max(36, Math.min(476, (layer.y ?? 256) + dy)),
+        });
       }
     };
+
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [apiModalOpen, handleExport, studio]);
 
   return (
-    <div className="studio-root">
+    <div className="desk-root">
       <TopBar
         title={studio.spec.title}
         onTitleChange={studio.setTitle}
         health={studio.health}
         packCount={studio.packItems.length}
+        crafterRank={studio.crafterRank}
         exporting={exporting}
-        onOpenPack={() => studio.setActiveTab('pack')}
+        onOpenSheet={() => studio.setActiveTab('sheet')}
+        onSurpriseMe={() => studio.surpriseMe(topCoins)}
         onOpenApi={() => setApiModalOpen(true)}
         onExport={handleExport}
+        onCopyPng={() => void handleCopyPng()}
+        onShareX={() => void handleShareX()}
         onAddToPack={studio.addCurrentToPack}
       />
 
-      <div className="studio-body">
-        <LeftRail
+      <div className="desk-body">
+        <StickerBox
           activeTab={studio.activeTab}
-          packCount={studio.packItems.length}
           onSelectTab={studio.setActiveTab}
+          activeSources={studio.spec.sources}
+          topCoins={topCoins}
+          trendingNfts={trendingNfts}
+          vsCurrency={vsCurrency}
+          onChangeCurrency={setVsCurrency}
+          shell={studio.spec.shell}
+          onChangeShell={studio.updateShell}
+          onQuickAdd={handleQuickAdd}
+          onGenerateNftPack={(id, name) => void studio.generateMemePackForNft(id, name)}
+          generatingPack={studio.generatingPack}
+          onApplyRecipe={studio.applyRecipe}
+          packName={studio.packName}
+          packItems={studio.packItems}
+          onChangePackName={studio.setPackName}
+          onAddCurrentToPack={studio.addCurrentToPack}
+          onRemovePackItem={studio.removeFromPack}
+          onLoadPackItem={studio.loadFromPack}
+          onNotify={studio.showToast}
+          sourceError={studio.sourceError}
         />
 
-        {studio.activeTab === 'data' && (
-          <DataDrawer
-            sources={studio.spec.sources}
-            resolvedSources={studio.resolvedSources}
-            loading={studio.loadingSources}
-            error={studio.sourceError}
-            onBindSource={studio.bindSource}
-            onRemoveSource={studio.removeSource}
-          />
-        )}
-
-        {studio.activeTab === 'blocks' && (
-          <BlocksDrawer
-            sources={studio.spec.sources}
-            layerCount={studio.spec.layers.length}
-            onAddLayer={studio.addLayer}
-          />
-        )}
-
-        {studio.activeTab === 'shell' && (
-          <ShellDrawer shell={studio.spec.shell} onChange={studio.updateShell} />
-        )}
-
-        {studio.activeTab === 'recipes' && <RecipesDrawer onApply={studio.applyRecipe} />}
-
-        {studio.activeTab === 'pack' && (
-          <PackDrawer
-            packName={studio.packName}
-            items={studio.packItems}
-            onChangePackName={studio.setPackName}
-            onAddCurrent={studio.addCurrentToPack}
-            onRemoveItem={studio.removeFromPack}
-            onLoadItem={studio.loadFromPack}
-            onNotify={studio.showToast}
-          />
-        )}
-
-        <CanvasStage
+        <StickerCanvas
           spec={studio.spec}
           resolvedSources={studio.resolvedSources}
-          backdrop={studio.backdrop}
+          selectedLayerId={studio.selectedLayerId}
+          tunerOpen={studio.tunerOpen}
+          mat={studio.mat}
           showGuides={studio.showGuides}
-          tiltEnabled={studio.tiltEnabled}
-          zoom={studio.zoom}
           canUndo={studio.canUndo}
           canRedo={studio.canRedo}
           loadingSources={studio.loadingSources}
+          bursts={studio.bursts}
+          onSelectLayer={studio.setSelectedLayerId}
+          onToggleTuner={(open) =>
+            studio.setTunerOpen((prev) => (open === undefined ? !prev : open))
+          }
+          onDropPayload={studio.ensureSourceAndDrop}
+          onSnapshotHistory={studio.snapshotHistory}
+          onUpdateLayerLive={studio.updateLayerLive}
+          onUpdateLayer={studio.updateLayer}
+          onDuplicateLayer={studio.duplicateLayer}
+          onRemoveLayer={studio.removeLayer}
+          onShiftLayerOrder={studio.shiftLayerOrder}
           onUndo={studio.undo}
           onRedo={studio.redo}
           onRefresh={studio.refreshSources}
-          onToggleGuides={() => studio.setShowGuides((g) => !g)}
-          onToggleTilt={() => studio.setTiltEnabled((t) => !t)}
-          onChangeBackdrop={studio.setBackdrop}
-          onChangeZoom={studio.setZoom}
+          onChangeMat={studio.setMat}
           onSelectFinish={(finish) => studio.updateShell({ finish })}
-        />
-
-        <InspectorPanel
-          layers={studio.spec.layers}
-          sources={studio.spec.sources}
-          selectedLayerId={studio.selectedLayerId}
-          onSelectLayer={studio.setSelectedLayerId}
-          onUpdateLayer={studio.updateLayer}
-          onRemoveLayer={studio.removeLayer}
-          onDuplicateLayer={studio.duplicateLayer}
-          onMoveLayer={studio.moveLayer}
+          onToggleGuides={() => studio.setShowGuides((g) => !g)}
+          onClearCanvas={studio.clearCanvas}
+          onCopyPng={() => void handleCopyPng()}
+          onSaveToPack={studio.addCurrentToPack}
         />
       </div>
 
       {apiModalOpen && <ApiModal spec={studio.spec} onClose={() => setApiModalOpen(false)} />}
 
-      {studio.toast && <div className="toast">{studio.toast}</div>}
+      {studio.toast && <div className="play-toast">{studio.toast}</div>}
     </div>
   );
 }

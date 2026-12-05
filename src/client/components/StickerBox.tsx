@@ -1,0 +1,1147 @@
+import { useEffect, useState, type DragEvent } from 'react';
+import {
+  Activity,
+  BarChart3,
+  Coins,
+  Crown,
+  DollarSign,
+  Download,
+  Flame,
+  FolderHeart,
+  Globe,
+  GripHorizontal,
+  Palette,
+  Search,
+  Smile,
+  Sparkles,
+  Tag,
+  Trash2,
+  TrendingUp,
+  Type,
+  Wand2,
+} from 'lucide-react';
+import {
+  DOODLE_CATALOG,
+  STAMP_TONES,
+  STARTER_RECIPES,
+  STICKER_PALETTES,
+  formatSignedPercent,
+  formatSplitPrice,
+  renderDoodleInnerSvg,
+  renderStickerSvg,
+  type DataSourceSpec,
+  type PaletteId,
+  type ResolvedCoinData,
+  type ResolvedTrendingItem,
+  type ShellConfig,
+  type StickerRecipe,
+  type StickerShape,
+} from '../../shared/sticker';
+import {
+  IMAGE_PROXY_PREFIX,
+  exportPackDownload,
+  fetchOnchainPools,
+  proxiedImage,
+  searchCoinGecko,
+  triggerBlobDownload,
+  type OnchainPoolItem,
+  type SearchResponse,
+} from '../lib/api';
+import type { BoxTab, DragDropPayload, PackEntry } from '../state/useStudioStore';
+
+export const DRAG_MIME = 'application/x-geckostamp-payload';
+
+interface StickerBoxProps {
+  activeTab: BoxTab;
+  onSelectTab: (tab: BoxTab) => void;
+  activeSources: DataSourceSpec[];
+  topCoins: ResolvedCoinData[];
+  trendingNfts: ResolvedTrendingItem[];
+  vsCurrency: string;
+  onChangeCurrency: (cur: string) => void;
+  shell: ShellConfig;
+  onChangeShell: (patch: Partial<ShellConfig>) => void;
+  onQuickAdd: (payload: DragDropPayload) => void;
+  onGenerateNftPack: (nftId: string, name?: string) => void;
+  generatingPack: boolean;
+  onApplyRecipe: (recipe: StickerRecipe) => void;
+  packName: string;
+  packItems: PackEntry[];
+  onChangePackName: (name: string) => void;
+  onAddCurrentToPack: () => void;
+  onRemovePackItem: (id: string) => void;
+  onLoadPackItem: (entry: PackEntry) => void;
+  onNotify: (msg: string) => void;
+  sourceError: string | null;
+}
+
+const FEATURED_NFTS = [
+  { id: 'pudgy-penguins', name: 'Pudgy Penguins', symbol: 'PPG', color: '#E0F2FE' },
+  { id: 'bored-ape-yacht-club', name: 'BAYC', symbol: 'BAYC', color: '#FEF3C7' },
+  { id: 'cryptopunks', name: 'CryptoPunks', symbol: 'PUNK', color: '#F3E8FF' },
+  { id: 'milady-maker', name: 'Milady Maker', symbol: 'MIL', color: '#FFE4EF' },
+  { id: 'mad-lads', name: 'Mad Lads', symbol: 'MAD', color: '#DCFCE7' },
+  { id: 'azuki', name: 'Azuki', symbol: 'AZUKI', color: '#FFE4E6' },
+];
+
+const VIRAL_MEME_CAPTIONS: Array<{ text: string; color: string }> = [
+  { text: 'SWEEP IT!', color: '#FFD43B' },
+  { text: 'LFG!!', color: '#FF2A55' },
+  { text: "I'M FINE", color: '#38BDF8' },
+  { text: 'U SOLD?!', color: '#FF5C5C' },
+  { text: 'WEN FLOOR?', color: '#A855F7' },
+  { text: 'GM FRENS!', color: '#22C55E' },
+  { text: 'COOKED', color: '#FF8A3D' },
+  { text: 'NEVER SELL', color: '#FF5C93' },
+];
+
+const QUICK_STAMPS: Array<{
+  text: string;
+  tone: keyof typeof STAMP_TONES;
+}> = [
+  { text: 'WAGMI', tone: 'emerald' },
+  { text: 'NGMI', tone: 'coral' },
+  { text: 'GM!', tone: 'amber' },
+  { text: 'HODL', tone: 'ink' },
+  { text: 'SWEPT!', tone: 'berry' },
+  { text: 'FLOOR', tone: 'violet' },
+  { text: 'ALPHA', tone: 'sky' },
+  { text: 'RARE', tone: 'amber' },
+];
+
+const SHAPE_OPTIONS: Array<{ id: StickerShape; label: string }> = [
+  { id: 'freeform', label: 'Freeform Cut' },
+  { id: 'cloud-puff', label: 'Puffy Cloud' },
+  { id: 'scalloped-seal', label: 'Scalloped' },
+  { id: 'starburst', label: 'Starburst' },
+  { id: 'heart', label: 'Heart' },
+  { id: 'speech-bubble', label: 'Speech' },
+  { id: 'ticket-stub', label: 'Ticket' },
+  { id: 'pill', label: 'Big Pill' },
+  { id: 'die-cut-card', label: 'Vinyl Card' },
+  { id: 'circle-seal', label: 'Circle Seal' },
+];
+
+function startDrag(event: DragEvent, payload: DragDropPayload) {
+  event.dataTransfer.setData(DRAG_MIME, JSON.stringify(payload));
+  event.dataTransfer.effectAllowed = 'copy';
+}
+
+const THUMB_BG_PALETTE = ['#E0F2FE', '#FEF3C7', '#F3E8FF', '#FFE4EF', '#DCFCE7', '#FFE4E6'];
+
+function NftThumb({
+  imageUrl,
+  label,
+  seed,
+}: {
+  imageUrl: string | null | undefined;
+  label: string;
+  seed: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  const bg =
+    THUMB_BG_PALETTE[
+      Math.abs([...seed].reduce((acc, ch) => acc + ch.charCodeAt(0), 0)) % THUMB_BG_PALETTE.length
+    ];
+  const src = imageUrl && !imageUrl.includes('missing_') ? proxiedImage(imageUrl) : null;
+
+  if (!src || failed) {
+    return (
+      <div
+        className="peel-tile-avatar nft"
+        style={{
+          display: 'grid',
+          placeItems: 'center',
+          background: bg,
+          fontFamily: 'var(--font-bubbly)',
+          fontWeight: 700,
+          fontSize: 12,
+          color: '#1A1625',
+        }}
+      >
+        {(label || 'NFT').slice(0, 4).toUpperCase()}
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt=""
+      className="peel-tile-avatar nft"
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+export function StickerBox({
+  activeTab,
+  onSelectTab,
+  activeSources,
+  topCoins,
+  trendingNfts,
+  vsCurrency,
+  onChangeCurrency,
+  shell,
+  onChangeShell,
+  onQuickAdd,
+  onGenerateNftPack,
+  generatingPack,
+  onApplyRecipe,
+  packName,
+  packItems,
+  onChangePackName,
+  onAddCurrentToPack,
+  onRemovePackItem,
+  onLoadPackItem,
+  onNotify,
+  sourceError,
+}: StickerBoxProps) {
+  const [nftQuery, setNftQuery] = useState('');
+  const [nftSearch, setNftSearch] = useState<SearchResponse | null>(null);
+  const [searchingNfts, setSearchingNfts] = useState(false);
+
+  const [coinMode, setCoinMode] = useState<'coins' | 'onchain'>('coins');
+  const [coinQuery, setCoinQuery] = useState('');
+  const [coinSearch, setCoinSearch] = useState<SearchResponse | null>(null);
+  const [onchainPools, setOnchainPools] = useState<OnchainPoolItem[]>([]);
+  const [searchingCoins, setSearchingCoins] = useState(false);
+
+  const [packFormat, setPackFormat] = useState<'webp' | 'png' | 'svg' | 'all'>('webp');
+  const [packBg, setPackBg] = useState<'cobalt' | 'dark' | 'cream'>('cobalt');
+  const [exportingPack, setExportingPack] = useState(false);
+
+  const activeNftSource = activeSources.find((s) => s.kind === 'nft');
+  const activeNftId = activeNftSource?.kind === 'nft' ? activeNftSource.id : 'pudgy-penguins';
+
+  useEffect(() => {
+    const trimmed = nftQuery.trim();
+    if (!trimmed) {
+      setNftSearch(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setSearchingNfts(true);
+      searchCoinGecko(trimmed)
+        .then(setNftSearch)
+        .catch(() => undefined)
+        .finally(() => setSearchingNfts(false));
+    }, 260);
+    return () => window.clearTimeout(timer);
+  }, [nftQuery]);
+
+  useEffect(() => {
+    const trimmed = coinQuery.trim();
+    if (!trimmed) {
+      setCoinSearch(null);
+      setOnchainPools([]);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setSearchingCoins(true);
+      const req =
+        coinMode === 'coins'
+          ? searchCoinGecko(trimmed).then(setCoinSearch)
+          : fetchOnchainPools(trimmed).then(setOnchainPools);
+      req.catch(() => undefined).finally(() => setSearchingCoins(false));
+    }, 260);
+    return () => window.clearTimeout(timer);
+  }, [coinMode, coinQuery]);
+
+  const handleDownloadPack = async () => {
+    if (packItems.length === 0) return;
+    setExportingPack(true);
+    try {
+      const safeName =
+        packName
+          .trim()
+          .replace(/[^a-zA-Z0-9 _-]/g, '')
+          .slice(0, 60) || 'geckostamp-pack';
+      const blob = await exportPackDownload({
+        name: safeName,
+        format: packFormat,
+        size: 512,
+        stickers: packItems.map((i) => i.spec),
+      });
+      const slug = safeName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      triggerBlobDownload(blob, `${slug}.zip`);
+      onNotify(`Meme Pack ZIP downloaded (${packItems.length} stickers) ✨`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Pack export failed');
+    } finally {
+      setExportingPack(false);
+    }
+  };
+
+  const memeProps = DOODLE_CATALOG.filter((d) => d.category === 'meme-prop');
+  const cuteCharms = DOODLE_CATALOG.filter((d) => d.category === 'charm');
+
+  return (
+    <aside className="sticker-box" aria-label="Peel-off NFT meme sticker box">
+      <nav className="box-tabs" style={{ gridTemplateColumns: 'repeat(6, 1fr)' }}>
+        <button
+          type="button"
+          className={`box-tab ${activeTab === 'nfts' ? 'active' : ''}`}
+          onClick={() => onSelectTab('nfts')}
+        >
+          <Crown size={15} />
+          <span>NFTs</span>
+        </button>
+        <button
+          type="button"
+          className={`box-tab ${activeTab === 'memes' ? 'active' : ''}`}
+          onClick={() => onSelectTab('memes')}
+        >
+          <Smile size={15} />
+          <span>Memes</span>
+        </button>
+        <button
+          type="button"
+          className={`box-tab ${activeTab === 'coins' ? 'active' : ''}`}
+          onClick={() => onSelectTab('coins')}
+        >
+          <Coins size={15} />
+          <span>Coins</span>
+        </button>
+        <button
+          type="button"
+          className={`box-tab ${activeTab === 'data' ? 'active' : ''}`}
+          onClick={() => onSelectTab('data')}
+        >
+          <Sparkles size={15} />
+          <span>Data</span>
+        </button>
+        <button
+          type="button"
+          className={`box-tab ${activeTab === 'style' ? 'active' : ''}`}
+          onClick={() => onSelectTab('style')}
+        >
+          <Palette size={15} />
+          <span>Style</span>
+        </button>
+        <button
+          type="button"
+          className={`box-tab ${activeTab === 'sheet' ? 'active' : ''}`}
+          onClick={() => onSelectTab('sheet')}
+        >
+          <FolderHeart size={15} />
+          <span>Pack</span>
+        </button>
+      </nav>
+
+      <div className="box-scroll">
+        {sourceError && <div className="error-banner">{sourceError}</div>}
+
+        {/* TAB 1: NFTS & 1-CLICK VIRAL 6-PACK MEME GENERATOR */}
+        {activeTab === 'nfts' && (
+          <>
+            <button
+              type="button"
+              className="toy-btn toy-btn-berry"
+              style={{ width: '100%', height: 42 }}
+              disabled={generatingPack}
+              onClick={() => onGenerateNftPack(activeNftId)}
+            >
+              <Wand2 size={16} />
+              <span>
+                {generatingPack
+                  ? 'Cooking 6-Pack…'
+                  : `Auto-Build 6-Pack (${activeNftId.split('-')[0]})`}
+              </span>
+            </button>
+
+            <div className="play-search-wrap">
+              <Search size={14} />
+              <input
+                type="text"
+                className="play-input"
+                placeholder="Search any CoinGecko NFT (pudgy, milady)…"
+                value={nftQuery}
+                onChange={(e) => setNftQuery(e.target.value)}
+              />
+            </div>
+
+            {nftSearch ? (
+              <div>
+                <div className="box-section-head">
+                  <span>NFT Collections</span>
+                  <span className="box-section-sub">
+                    {searchingNfts ? '…' : nftSearch.nfts.length}
+                  </span>
+                </div>
+                <div className="peel-grid-2">
+                  {nftSearch.nfts.slice(0, 10).map((nft) => {
+                    const payload: DragDropPayload = { kind: 'nft', id: nft.id, withFloor: true };
+                    return (
+                      <div
+                        key={nft.id}
+                        className="peel-tile"
+                        draggable
+                        onDragStart={(e) => startDrag(e, payload)}
+                        onClick={() => onQuickAdd(payload)}
+                      >
+                        <NftThumb
+                          imageUrl={nft.imageUrl}
+                          label={nft.symbol || nft.name}
+                          seed={nft.id}
+                        />
+                        <div className="peel-tile-name">{nft.name}</div>
+                        <button
+                          type="button"
+                          className="mini-pill-btn"
+                          style={{ height: 22, fontSize: 10.5 }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onGenerateNftPack(nft.id, nft.name);
+                          }}
+                        >
+                          ✨ 6-Pack
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <>
+                {trendingNfts.length > 0 && (
+                  <div>
+                    <div className="box-section-head">
+                      <span>Trending NFTs Live 🔥</span>
+                      <span className="box-section-sub">DRAG OR 6-PACK</span>
+                    </div>
+                    <div className="peel-grid-2">
+                      {trendingNfts.slice(0, 6).map((nft) => {
+                        const payload: DragDropPayload = {
+                          kind: 'nft',
+                          id: nft.id,
+                          withFloor: true,
+                        };
+                        const pos = (nft.change24h ?? 0) >= 0;
+                        return (
+                          <div
+                            key={nft.id}
+                            className="peel-tile"
+                            draggable
+                            onDragStart={(e) => startDrag(e, payload)}
+                            onClick={() => onQuickAdd(payload)}
+                          >
+                            <NftThumb
+                              imageUrl={nft.imageUrl}
+                              label={nft.symbol || nft.name}
+                              seed={nft.id}
+                            />
+                            <div className="peel-tile-name">{nft.name}</div>
+                            <div className="peel-tile-meta">
+                              {nft.priceLabel}{' '}
+                              <span className={pos ? 'delta-pos' : 'delta-neg'}>
+                                {formatSignedPercent(nft.change24h)}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              className="mini-pill-btn"
+                              style={{ height: 22, fontSize: 10.5 }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onGenerateNftPack(nft.id, nft.name);
+                              }}
+                            >
+                              ✨ 6-Pack
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <div className="box-section-head">
+                    <span>Iconic Meme Collections</span>
+                    <span className="box-section-sub">DRAG ONTO DESK</span>
+                  </div>
+                  <div className="peel-grid-2">
+                    {FEATURED_NFTS.map((nft) => {
+                      const payload: DragDropPayload = {
+                        kind: 'nft',
+                        id: nft.id,
+                        withFloor: true,
+                      };
+                      return (
+                        <div
+                          key={nft.id}
+                          className="peel-tile"
+                          style={{ background: nft.color }}
+                          draggable
+                          onDragStart={(e) => startDrag(e, payload)}
+                          onClick={() => onQuickAdd(payload)}
+                        >
+                          <div className="peel-tile-name">{nft.name}</div>
+                          <div className="peel-tile-meta">{nft.symbol} · LIVE FLOOR</div>
+                          <button
+                            type="button"
+                            className="mini-pill-btn"
+                            style={{ height: 22, fontSize: 10.5 }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onGenerateNftPack(nft.id, nft.name);
+                            }}
+                          >
+                            ✨ 6-Pack
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
+          </>
+        )}
+
+        {/* TAB 2: VIRAL MEME PROPS, CAPTIONS & KAWAII CHARMS */}
+        {activeTab === 'memes' && (
+          <>
+            <div className="drag-hint-banner">
+              <GripHorizontal size={16} />
+              <span>Drop Laser Eyes, Shades, or Tears right on an NFT&apos;s face!</span>
+            </div>
+
+            <div>
+              <div className="box-section-head">
+                <span>Drag-On Meme Face Props</span>
+                <span className="box-section-sub">REACTION GEAR</span>
+              </div>
+              <div className="peel-grid-3">
+                {memeProps.map((item) => {
+                  const payload: DragDropPayload = { kind: 'doodle', doodle: item.kind };
+                  return (
+                    <div
+                      key={item.kind}
+                      className="peel-tile"
+                      draggable
+                      onDragStart={(e) => startDrag(e, payload)}
+                      onClick={() => onQuickAdd(payload)}
+                    >
+                      <svg
+                        className="peel-doodle-svg"
+                        viewBox="-52 -52 104 104"
+                        dangerouslySetInnerHTML={{ __html: renderDoodleInnerSvg(item.kind) }}
+                      />
+                      <div className="peel-tile-name" style={{ fontSize: 11 }}>
+                        {item.label}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <div className="box-section-head">
+                <span>Viral Meme Captions</span>
+                <span className="box-section-sub">DOUBLE-CLICK EDIT</span>
+              </div>
+              <div className="stamp-tray-grid">
+                {VIRAL_MEME_CAPTIONS.map((cap) => {
+                  const payload: DragDropPayload = {
+                    kind: 'caption',
+                    text: cap.text,
+                    color: cap.color,
+                  };
+                  return (
+                    <div
+                      key={cap.text}
+                      className="stamp-chip-drag"
+                      style={{ background: '#FFFDF8', color: '#23202A' }}
+                      draggable
+                      onDragStart={(e) => startDrag(e, payload)}
+                      onClick={() => onQuickAdd(payload)}
+                    >
+                      <span style={{ color: cap.color, marginRight: 4 }}>●</span>
+                      {cap.text}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <div className="box-section-head">
+                <span>Pop Stamps</span>
+              </div>
+              <div className="stamp-tray-grid">
+                {QUICK_STAMPS.map((st) => {
+                  const tone = STAMP_TONES[st.tone];
+                  const payload: DragDropPayload = {
+                    kind: 'stamp',
+                    text: st.text,
+                    tone: st.tone,
+                  };
+                  return (
+                    <div
+                      key={st.text}
+                      className="stamp-chip-drag"
+                      style={{ background: tone.bg, color: tone.fg }}
+                      draggable
+                      onDragStart={(e) => startDrag(e, payload)}
+                      onClick={() => onQuickAdd(payload)}
+                    >
+                      {st.text}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <div className="box-section-head">
+                <span>Cute Sticker Charms</span>
+                <span className="box-section-sub">PACK EXTRAS</span>
+              </div>
+              <div className="peel-grid-3">
+                {cuteCharms.map((item) => {
+                  const payload: DragDropPayload = { kind: 'doodle', doodle: item.kind };
+                  return (
+                    <div
+                      key={item.kind}
+                      className="peel-tile"
+                      draggable
+                      onDragStart={(e) => startDrag(e, payload)}
+                      onClick={() => onQuickAdd(payload)}
+                    >
+                      <svg
+                        className="peel-doodle-svg"
+                        viewBox="-52 -52 104 104"
+                        dangerouslySetInnerHTML={{ __html: renderDoodleInnerSvg(item.kind) }}
+                      />
+                      <div className="peel-tile-name" style={{ fontSize: 11 }}>
+                        {item.label}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* TAB 3: COINS & ONCHAIN DEX */}
+        {activeTab === 'coins' && (
+          <>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <div className="play-search-wrap" style={{ flex: 1 }}>
+                <Search size={14} />
+                <input
+                  type="text"
+                  className="play-input"
+                  placeholder={coinMode === 'coins' ? 'Find coin (pepe, sol)…' : 'DEX pool…'}
+                  value={coinQuery}
+                  onChange={(e) => setCoinQuery(e.target.value)}
+                />
+              </div>
+              <select
+                className="play-select"
+                style={{ width: 72, padding: '0 8px' }}
+                value={vsCurrency}
+                onChange={(e) => onChangeCurrency(e.target.value)}
+                aria-label="Quote currency"
+              >
+                <option value="usd">USD</option>
+                <option value="eur">EUR</option>
+                <option value="gbp">GBP</option>
+                <option value="btc">BTC</option>
+                <option value="eth">ETH</option>
+              </select>
+            </div>
+
+            <div className="segmented">
+              <button
+                type="button"
+                className={`seg-btn ${coinMode === 'coins' ? 'active' : ''}`}
+                onClick={() => setCoinMode('coins')}
+              >
+                Live Coins
+              </button>
+              <button
+                type="button"
+                className={`seg-btn ${coinMode === 'onchain' ? 'active' : ''}`}
+                onClick={() => setCoinMode('onchain')}
+              >
+                Onchain DEX
+              </button>
+            </div>
+
+            {coinMode === 'onchain' ? (
+              <div>
+                <div className="box-section-head">
+                  <span>GeckoTerminal Pools</span>
+                  <span className="box-section-sub">
+                    {searchingCoins ? '…' : onchainPools.length}
+                  </span>
+                </div>
+                {onchainPools.length === 0 ? (
+                  <div className="export-item-sub">
+                    Search any memecoin ticker or contract address to drag live DEX prices onto your
+                    sticker.
+                  </div>
+                ) : (
+                  <div className="peel-grid-2">
+                    {onchainPools.slice(0, 8).map((pool) => {
+                      if (!pool.baseTokenAddress) return null;
+                      const payload: DragDropPayload = {
+                        kind: 'layer',
+                        layerType: 'price',
+                        sourceSpec: {
+                          sourceId: `onchain:${pool.network}:${pool.baseTokenAddress.slice(0, 8)}`,
+                          kind: 'onchain',
+                          network: pool.network,
+                          address: pool.baseTokenAddress,
+                        },
+                      };
+                      return (
+                        <div
+                          key={pool.id}
+                          className="peel-tile"
+                          draggable
+                          onDragStart={(e) => startDrag(e, payload)}
+                          onClick={() => onQuickAdd(payload)}
+                        >
+                          <div className="peel-tile-name">{pool.name}</div>
+                          <div className="peel-tile-meta">
+                            {pool.network.toUpperCase()} ·{' '}
+                            {pool.priceUsd !== null ? `$${pool.priceUsd.toPrecision(3)}` : '—'}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : coinSearch ? (
+              <div className="peel-grid-2">
+                {coinSearch.coins.slice(0, 10).map((coin) => {
+                  const payload: DragDropPayload = {
+                    kind: 'coin',
+                    id: coin.id,
+                    vsCurrency,
+                    withPrice: true,
+                  };
+                  return (
+                    <div
+                      key={coin.id}
+                      className="peel-tile"
+                      draggable
+                      onDragStart={(e) => startDrag(e, payload)}
+                      onClick={() => onQuickAdd(payload)}
+                    >
+                      {coin.imageUrl && (
+                        <img
+                          src={proxiedImage(coin.imageUrl) ?? ''}
+                          alt=""
+                          className="peel-tile-avatar"
+                        />
+                      )}
+                      <div className="peel-tile-name">{coin.name}</div>
+                      <div className="peel-tile-meta">{coin.symbol.toUpperCase()} · +Price</div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="peel-grid-2">
+                {topCoins.slice(0, 10).map((coin) => {
+                  const sp = formatSplitPrice(coin.currentPrice, coin.vsCurrency);
+                  const pos = (coin.priceChange24h ?? 0) >= 0;
+                  const payload: DragDropPayload = {
+                    kind: 'coin',
+                    id: coin.id,
+                    vsCurrency,
+                  };
+                  return (
+                    <div
+                      key={coin.id}
+                      className="peel-tile"
+                      draggable
+                      onDragStart={(e) => startDrag(e, payload)}
+                      onClick={() => onQuickAdd(payload)}
+                    >
+                      {coin.imageUrl && (
+                        <img
+                          src={proxiedImage(coin.imageUrl) ?? ''}
+                          alt=""
+                          className="peel-tile-avatar"
+                        />
+                      )}
+                      <div className="peel-tile-name">{coin.name}</div>
+                      <div className="peel-tile-meta">
+                        {sp.whole}
+                        {sp.fraction}{' '}
+                        <span className={pos ? 'delta-pos' : 'delta-neg'}>
+                          {formatSignedPercent(coin.priceChange24h)}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+
+        {/* TAB 4: LIVE DATA WIDGET STICKERS */}
+        {activeTab === 'data' && (
+          <>
+            <div className="drag-hint-banner">
+              <Activity size={15} />
+              <span>Drag live CoinGecko price, floor &amp; sentiment stickers!</span>
+            </div>
+
+            <div className="peel-grid-2">
+              {[
+                {
+                  label: 'Price / Floor',
+                  meta: 'Live spot or ETH floor',
+                  icon: DollarSign,
+                  bg: '#FFF5CC',
+                  payload: { kind: 'layer', layerType: 'price' } as DragDropPayload,
+                },
+                {
+                  label: 'Mood % Pill',
+                  meta: '24h / 7d pump or dump',
+                  icon: TrendingUp,
+                  bg: '#DCFCE7',
+                  payload: { kind: 'layer', layerType: 'delta' } as DragDropPayload,
+                },
+                {
+                  label: '7d Squiggle',
+                  meta: 'Sparkline wave',
+                  icon: Activity,
+                  bg: '#E0F2FE',
+                  payload: { kind: 'layer', layerType: 'sparkline' } as DragDropPayload,
+                },
+                {
+                  label: 'Bubbly Text',
+                  meta: 'Double-click edit',
+                  icon: Type,
+                  bg: '#FFE4EF',
+                  payload: { kind: 'layer', layerType: 'caption' } as DragDropPayload,
+                },
+                {
+                  label: 'Name & Rank',
+                  meta: 'Ticker + #rank',
+                  icon: Tag,
+                  bg: '#F3E8FF',
+                  payload: { kind: 'layer', layerType: 'identity' } as DragDropPayload,
+                },
+                {
+                  label: 'Stats Bubbles',
+                  meta: 'Vol / Holders / Cap',
+                  icon: BarChart3,
+                  bg: '#FFF4E4',
+                  payload: { kind: 'layer', layerType: 'stats' } as DragDropPayload,
+                },
+                {
+                  label: 'Trending NFTs',
+                  meta: 'Top 3 hot collections',
+                  icon: Flame,
+                  bg: '#FFE4E6',
+                  payload: {
+                    kind: 'layer',
+                    layerType: 'trending-strip',
+                    sourceSpec: {
+                      sourceId: 'trending:nfts',
+                      kind: 'trending',
+                      category: 'nfts',
+                      limit: 3,
+                    },
+                  } as DragDropPayload,
+                },
+                {
+                  label: 'Fear & Greed',
+                  meta: 'Global mood gauge',
+                  icon: Globe,
+                  bg: '#DCFCE7',
+                  payload: {
+                    kind: 'layer',
+                    layerType: 'stats',
+                    sourceSpec: { sourceId: 'global', kind: 'global' },
+                  } as DragDropPayload,
+                },
+              ].map((widget) => {
+                const Icon = widget.icon;
+                return (
+                  <div
+                    key={widget.label}
+                    className="peel-tile"
+                    style={{ background: widget.bg }}
+                    draggable
+                    onDragStart={(e) => startDrag(e, widget.payload)}
+                    onClick={() => onQuickAdd(widget.payload)}
+                  >
+                    <Icon size={22} strokeWidth={2.4} />
+                    <div className="peel-tile-name">{widget.label}</div>
+                    <div className="peel-tile-meta">{widget.meta}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        {/* TAB 5: SHAPES, PALETTES & MEME TEMPLATES */}
+        {activeTab === 'style' && (
+          <>
+            <div>
+              <div className="box-section-head">
+                <span>Die-Cut Shape</span>
+              </div>
+              <div className="chip-grid">
+                {SHAPE_OPTIONS.map((sh) => (
+                  <button
+                    key={sh.id}
+                    type="button"
+                    className={`metric-chip ${shell.shape === sh.id ? 'active' : ''}`}
+                    onClick={() => onChangeShell({ shape: sh.id })}
+                  >
+                    {sh.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="field-group">
+              <div className="field-label">
+                <span>White Vinyl Border</span>
+                <span className="field-value">{shell.borderWidth}px</span>
+              </div>
+              <input
+                type="range"
+                className="range-slider"
+                min={0}
+                max={22}
+                value={shell.borderWidth}
+                onChange={(e) => onChangeShell({ borderWidth: Number(e.target.value) })}
+              />
+            </div>
+
+            <div>
+              <div className="box-section-head">
+                <span>Sticker Color Vibes</span>
+              </div>
+              <div className="peel-grid-2">
+                {Object.values(STICKER_PALETTES).map((pal) => (
+                  <button
+                    key={pal.id}
+                    type="button"
+                    className="mini-pill-btn"
+                    style={{
+                      height: 34,
+                      justifyContent: 'flex-start',
+                      background: shell.palette === pal.id ? 'var(--sunny)' : '#ffffff',
+                    }}
+                    onClick={() =>
+                      onChangeShell({
+                        palette: pal.id as PaletteId,
+                        backgroundOverride: undefined,
+                        accentOverride: undefined,
+                      })
+                    }
+                  >
+                    <span
+                      style={{
+                        width: 16,
+                        height: 16,
+                        borderRadius: '50%',
+                        background: pal.surface,
+                        border: '1.5px solid #23202A',
+                        display: 'inline-grid',
+                        placeItems: 'center',
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: 7,
+                          height: 7,
+                          borderRadius: '50%',
+                          background: pal.accent,
+                        }}
+                      />
+                    </span>
+                    <span>{pal.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <label className="toggle-row">
+              <span>Show CoinGecko Tag</span>
+              <input
+                type="checkbox"
+                checked={shell.showAttribution}
+                onChange={(e) => onChangeShell({ showAttribution: e.target.checked })}
+              />
+            </label>
+
+            <div>
+              <div className="box-section-head">
+                <span>Viral Starter Templates</span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {STARTER_RECIPES.map((recipe) => (
+                  <button
+                    key={recipe.id}
+                    type="button"
+                    className="peel-tile"
+                    style={{ alignItems: 'flex-start', textAlign: 'left', padding: '10px 12px' }}
+                    onClick={() => onApplyRecipe(recipe)}
+                  >
+                    <div className="peel-tile-name">{recipe.name}</div>
+                    <div className="export-item-sub">{recipe.tagline}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* TAB 6: VIRAL MEME PACK SHEET */}
+        {activeTab === 'sheet' && (
+          <>
+            <button
+              type="button"
+              className="toy-btn toy-btn-sunny toy-btn-sm"
+              style={{ width: '100%' }}
+              disabled={generatingPack}
+              onClick={() => onGenerateNftPack(activeNftId)}
+            >
+              <Wand2 size={14} />
+              <span>
+                {generatingPack ? 'Generating…' : `Auto-Fill 6-Pack (${activeNftId.split('-')[0]})`}
+              </span>
+            </button>
+
+            <div className="field-group">
+              <div className="field-label">
+                <span>Pack Sheet Name</span>
+                <span className="field-value">{packItems.length}/30</span>
+              </div>
+              <input
+                type="text"
+                className="play-input"
+                value={packName}
+                maxLength={60}
+                onChange={(e) => onChangePackName(e.target.value)}
+              />
+            </div>
+
+            <div className="segmented">
+              {(['webp', 'png', 'svg', 'all'] as const).map((fmt) => (
+                <button
+                  key={fmt}
+                  type="button"
+                  className={`seg-btn ${packFormat === fmt ? 'active' : ''}`}
+                  onClick={() => setPackFormat(fmt)}
+                >
+                  {fmt.toUpperCase()}
+                </button>
+              ))}
+            </div>
+
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className="toy-btn toy-btn-berry toy-btn-sm"
+                style={{ flex: 1 }}
+                onClick={onAddCurrentToPack}
+              >
+                + Stick Current
+              </button>
+              <button
+                type="button"
+                className="toy-btn toy-btn-green toy-btn-sm"
+                style={{ flex: 1 }}
+                disabled={packItems.length === 0 || exportingPack}
+                onClick={handleDownloadPack}
+              >
+                <Download size={13} />
+                <span>{exportingPack ? 'Zipping…' : 'ZIP Pack'}</span>
+              </button>
+            </div>
+
+            <div>
+              <div className="box-section-head">
+                <span>Meme Sticker Sheet</span>
+                <button
+                  type="button"
+                  className="mini-pill-btn"
+                  onClick={() =>
+                    setPackBg((b) => (b === 'cobalt' ? 'dark' : b === 'dark' ? 'cream' : 'cobalt'))
+                  }
+                >
+                  Mat: {packBg}
+                </button>
+              </div>
+
+              {packItems.length === 0 ? (
+                <div className="drag-hint-banner">
+                  <FolderHeart size={16} />
+                  <span>
+                    Hit &ldquo;Auto-Fill 6-Pack&rdquo; or &ldquo;Stick to Pack&rdquo; to build a
+                    Telegram/Discord meme pack!
+                  </span>
+                </div>
+              ) : (
+                <div className="pack-grid">
+                  {packItems.map((entry) => {
+                    const thumbSvg = renderStickerSvg(entry.spec, entry.resolvedSnapshot, {
+                      size: 140,
+                      includeGuides: false,
+                      imageProxyPrefix: IMAGE_PROXY_PREFIX,
+                    });
+                    const bg =
+                      packBg === 'cobalt' ? '#2F6BFF' : packBg === 'dark' ? '#1E1F26' : '#FFF6E5';
+                    return (
+                      <div className="pack-card" key={entry.id}>
+                        <div
+                          className="pack-thumb"
+                          style={{ background: bg }}
+                          onClick={() => onLoadPackItem(entry)}
+                          title="Tap to remix on the desk"
+                          dangerouslySetInnerHTML={{ __html: thumbSvg }}
+                        />
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 4,
+                          }}
+                        >
+                          <span className="peel-tile-name" style={{ fontSize: 11 }}>
+                            {entry.spec.title}
+                          </span>
+                          <button
+                            type="button"
+                            className="mini-pill-btn"
+                            style={{ padding: '0 6px', height: 22 }}
+                            onClick={() => onRemovePackItem(entry.id)}
+                            title="Remove"
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </aside>
+  );
+}

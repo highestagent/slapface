@@ -1,17 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  DOODLE_CATALOG,
   STARTER_RECIPES,
+  createSticker,
+  generateNftMemePack,
   type DataSourceSpec,
+  type DoodleKind,
+  type PaletteId,
+  type ResolvedCoinData,
   type ResolvedSourceMap,
   type ShellConfig,
+  type StickerFinish,
   type StickerLayer,
   type StickerRecipe,
+  type StickerShape,
   type StickerSpec,
 } from '../../shared/sticker';
 import { fetchHealth, resolveSources, type ApiHealthResponse } from '../lib/api';
 
-export type RailTab = 'data' | 'blocks' | 'shell' | 'recipes' | 'pack';
-export type CanvasBackdrop = 'paper' | 'alpha' | 'discord' | 'telegram';
+export type BoxTab = 'nfts' | 'memes' | 'coins' | 'data' | 'style' | 'sheet';
+export type DeskMat = 'cobalt' | 'cream' | 'pink' | 'mint' | 'alpha' | 'dark';
 
 export interface PackEntry {
   id: string;
@@ -20,7 +28,26 @@ export interface PackEntry {
   savedAt: string;
 }
 
-const PACK_STORAGE_KEY = 'geckostamp.pack.v1';
+export interface SparkleBurst {
+  id: number;
+  xPct: number;
+  yPct: number;
+}
+
+export type DragDropPayload =
+  | { kind: 'coin'; id: string; vsCurrency?: string; withPrice?: boolean }
+  | { kind: 'nft'; id: string; withFloor?: boolean }
+  | { kind: 'doodle'; doodle: DoodleKind; color?: string }
+  | {
+      kind: 'stamp';
+      text: string;
+      tone: 'emerald' | 'ink' | 'coral' | 'amber' | 'violet' | 'berry' | 'sky';
+    }
+  | { kind: 'caption'; text: string; color?: string }
+  | { kind: 'layer'; layerType: StickerLayer['type']; sourceSpec?: DataSourceSpec };
+
+const PACK_STORAGE_KEY = 'geckostamp.pack.v3';
+const XP_STORAGE_KEY = 'geckostamp.xp.v1';
 const MAX_HISTORY = 40;
 
 function loadStoredPack(): PackEntry[] {
@@ -34,29 +61,68 @@ function loadStoredPack(): PackEntry[] {
   }
 }
 
+function loadStoredXp(): number {
+  try {
+    const raw = Number(localStorage.getItem(XP_STORAGE_KEY));
+    return Number.isFinite(raw) && raw >= 0 ? raw : 30;
+  } catch {
+    return 30;
+  }
+}
+
 function makeLayerId(type: StickerLayer['type']): string {
   return `${type}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-export function createDefaultLayer(
+export function getCrafterRank(xp: number): { level: number; label: string; progressPct: number } {
+  const levels = [
+    { min: 0, label: 'Meme Rookie' },
+    { min: 90, label: 'Floor Sweeper' },
+    { min: 210, label: 'Sticker Wizard' },
+    { min: 360, label: 'Viral Legend' },
+    { min: 560, label: 'NFT Meme Lord' },
+  ];
+  let idx = 0;
+  for (let i = 0; i < levels.length; i += 1) {
+    if (xp >= levels[i]!.min) idx = i;
+  }
+  const current = levels[idx]!;
+  const next = levels[idx + 1];
+  const progressPct = next
+    ? Math.min(100, Math.round(((xp - current.min) / (next.min - current.min)) * 100))
+    : 100;
+  return { level: idx + 1, label: current.label, progressPct };
+}
+
+export function createFreeformLayer(
   type: StickerLayer['type'],
   fallbackSourceId: string,
+  pos: { x: number; y: number },
+  overrides?: Partial<StickerLayer>,
 ): StickerLayer {
   const id = makeLayerId(type);
+  const clampX = Math.max(48, Math.min(464, Math.round(pos.x)));
+  const clampY = Math.max(48, Math.min(464, Math.round(pos.y)));
+
+  let base: StickerLayer;
   switch (type) {
     case 'asset-image':
-      return {
+      base = {
         id,
         type: 'asset-image',
         visible: true,
         sourceId: fallbackSourceId,
         variant: 'logo',
-        mask: 'circle',
-        size: 64,
-        rotation: 0,
+        mask: fallbackSourceId.startsWith('nft:') ? 'squircle' : 'circle',
+        size: 138,
+        x: clampX,
+        y: clampY,
+        scale: 1,
+        rotation: Math.round((Math.random() - 0.5) * 10),
       };
+      break;
     case 'identity':
-      return {
+      base = {
         id,
         type: 'identity',
         visible: true,
@@ -64,31 +130,43 @@ export function createDefaultLayer(
         showSymbol: true,
         showRank: true,
         showChain: true,
-        rotation: 0,
+        x: clampX,
+        y: clampY,
+        scale: 1,
+        rotation: -2,
       };
+      break;
     case 'price':
-      return {
+      base = {
         id,
         type: 'price',
         visible: true,
         sourceId: fallbackSourceId,
         currencyMode: fallbackSourceId.startsWith('nft:') ? 'native' : 'usd',
         splitDecimals: true,
-        size: 'lg',
-        rotation: 0,
+        size: 'md',
+        x: clampX,
+        y: clampY,
+        scale: 1,
+        rotation: -2,
       };
+      break;
     case 'delta':
-      return {
+      base = {
         id,
         type: 'delta',
         visible: true,
         sourceId: fallbackSourceId,
         timeframe: '24h',
         style: 'pill',
-        rotation: 0,
+        x: clampX,
+        y: clampY,
+        scale: 1,
+        rotation: 6,
       };
+      break;
     case 'sparkline':
-      return {
+      base = {
         id,
         type: 'sparkline',
         visible: true,
@@ -96,11 +174,15 @@ export function createDefaultLayer(
         fillArea: true,
         showDot: true,
         strokeWidth: 3.5,
-        height: 72,
+        height: 64,
+        x: clampX,
+        y: clampY,
+        scale: 1,
         rotation: 0,
       };
+      break;
     case 'stats':
-      return {
+      base = {
         id,
         type: 'stats',
         visible: true,
@@ -110,50 +192,73 @@ export function createDefaultLayer(
           : fallbackSourceId === 'global'
             ? ['fear_greed', 'market_cap', 'btc_dominance']
             : ['market_cap', 'volume_24h'],
+        x: clampX,
+        y: clampY,
+        scale: 1,
         rotation: 0,
       };
+      break;
     case 'trending-strip':
-      return {
+      base = {
         id,
         type: 'trending-strip',
         visible: true,
         sourceId: fallbackSourceId,
         maxItems: 3,
+        x: clampX,
+        y: clampY,
+        scale: 1,
         rotation: 0,
       };
+      break;
     case 'caption':
-      return {
+      base = {
         id,
         type: 'caption',
         visible: true,
-        text: 'BULLISH VIBES',
+        text: 'SWEEP IT!',
         font: 'bubbly',
-        size: 30,
+        size: 34,
         align: 'center',
         pill: false,
+        color: '#FFD43B',
+        x: clampX,
+        y: clampY,
+        scale: 1,
         rotation: -4,
       };
+      break;
     case 'stamp':
-      return {
+      base = {
         id,
         type: 'stamp',
         visible: true,
-        text: 'LIVE',
-        tone: 'emerald',
-        rotation: -7,
+        text: 'LFG!!',
+        tone: 'berry',
+        rotation: -9,
         variant: 'solid',
         placement: 'top-right',
+        x: clampX,
+        y: clampY,
+        scale: 1,
       };
+      break;
     case 'doodle':
-      return {
+      base = {
         id,
         type: 'doodle',
         visible: true,
-        kind: 'sparkles',
-        size: 82,
-        rotation: 8,
+        kind: 'laser-eyes',
+        size: 112,
+        x: clampX,
+        y: clampY,
+        scale: 1,
+        rotation: 0,
       };
+      break;
   }
+
+  return { ...base, ...overrides } as StickerLayer;
 }
 
 export function useStudioStore() {
@@ -162,25 +267,27 @@ export function useStudioStore() {
   const [spec, setSpecState] = useState<StickerSpec>(initialSpec);
   const [past, setPast] = useState<StickerSpec[]>([]);
   const [future, setFuture] = useState<StickerSpec[]>([]);
-  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(
-    initialSpec.layers[0]?.id ?? null,
-  );
-  const [activeTab, setActiveTab] = useState<RailTab>('data');
-  const [backdrop, setBackdrop] = useState<CanvasBackdrop>('paper');
+  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
+  const [tunerOpen, setTunerOpen] = useState(false);
+
+  const [activeTab, setActiveTab] = useState<BoxTab>('nfts');
+  const [mat, setMat] = useState<DeskMat>('cobalt');
   const [showGuides, setShowGuides] = useState(false);
-  const [tiltEnabled, setTiltEnabled] = useState(true);
-  const [zoom, setZoom] = useState(100);
 
   const [resolvedSources, setResolvedSources] = useState<ResolvedSourceMap>({});
   const [loadingSources, setLoadingSources] = useState(false);
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [health, setHealth] = useState<ApiHealthResponse | null>(null);
 
-  const [packName, setPackName] = useState('my-gecko-pack');
+  const [packName, setPackName] = useState('pudgy-meme-pack');
   const [packItems, setPackItems] = useState<PackEntry[]>(() => loadStoredPack());
+  const [generatingPack, setGeneratingPack] = useState(false);
+  const [xp, setXp] = useState<number>(() => loadStoredXp());
+  const [bursts, setBursts] = useState<SparkleBurst[]>([]);
   const [toast, setToast] = useState<string | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
+  const burstSeq = useRef(1);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -188,11 +295,31 @@ export function useStudioStore() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
 
+  const triggerBurst = useCallback((xPct = 50, yPct = 50) => {
+    const id = burstSeq.current++;
+    setBursts((prev) => [...prev.slice(-4), { id, xPct, yPct }]);
+    window.setTimeout(() => {
+      setBursts((prev) => prev.filter((b) => b.id !== id));
+    }, 680);
+  }, []);
+
+  const awardXp = useCallback((amount: number) => {
+    setXp((prev) => {
+      const next = prev + amount;
+      try {
+        localStorage.setItem(XP_STORAGE_KEY, String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
   useEffect(() => {
     try {
       localStorage.setItem(PACK_STORAGE_KEY, JSON.stringify(packItems));
     } catch {
-      // ignore quota errors
+      // ignore
     }
   }, [packItems]);
 
@@ -235,6 +362,23 @@ export function useStudioStore() {
     });
   }, []);
 
+  const snapshotHistory = useCallback(() => {
+    setSpecState((current) => {
+      setPast((hist) => [...hist.slice(-(MAX_HISTORY - 1)), structuredClone(current)]);
+      setFuture([]);
+      return current;
+    });
+  }, []);
+
+  const updateLayerLive = useCallback((id: string, patch: Record<string, unknown>) => {
+    setSpecState((prev) => ({
+      ...prev,
+      layers: prev.layers.map((layer) =>
+        layer.id === id ? ({ ...layer, ...patch } as StickerLayer) : layer,
+      ),
+    }));
+  }, []);
+
   const undo = useCallback(() => {
     setPast((prevPast) => {
       if (prevPast.length === 0) return prevPast;
@@ -262,10 +406,13 @@ export function useStudioStore() {
   const applyRecipe = useCallback(
     (recipe: StickerRecipe) => {
       commitSpec(() => structuredClone(recipe.spec));
-      setSelectedLayerId(recipe.spec.layers[0]?.id ?? null);
-      showToast(`Loaded "${recipe.name}" recipe`);
+      setSelectedLayerId(null);
+      setTunerOpen(false);
+      triggerBurst(50, 50);
+      awardXp(10);
+      showToast(`Popped "${recipe.name}" onto desk ✨`);
     },
-    [commitSpec, showToast],
+    [awardXp, commitSpec, showToast, triggerBurst],
   );
 
   const setTitle = useCallback(
@@ -285,82 +432,197 @@ export function useStudioStore() {
     [commitSpec],
   );
 
-  const bindSource = useCallback(
-    (source: DataSourceSpec, options?: { replacePrimaryOfKind?: boolean }) => {
+  const ensureSourceAndDrop = useCallback(
+    (payload: DragDropPayload, pos: { x: number; y: number }) => {
+      if (spec.layers.length >= 16) {
+        showToast('Sticker is full (16 layers max) — delete one to add more!');
+        return;
+      }
+
+      const primaryType: StickerLayer['type'] =
+        payload.kind === 'coin' || payload.kind === 'nft'
+          ? 'asset-image'
+          : payload.kind === 'doodle'
+            ? 'doodle'
+            : payload.kind === 'stamp'
+              ? 'stamp'
+              : payload.kind === 'caption'
+                ? 'caption'
+                : payload.layerType;
+
+      const createdId = makeLayerId(primaryType);
+      const isMashupBonus =
+        (payload.kind === 'coin' && spec.sources.some((s) => s.kind === 'nft')) ||
+        (payload.kind === 'nft' && spec.sources.some((s) => s.kind === 'coin'));
+
       commitSpec((prev) => {
-        const exists = prev.sources.some((s) => s.sourceId === source.sourceId);
-        if (exists) return prev;
-
-        if (options?.replacePrimaryOfKind) {
-          const existingIdx = prev.sources.findIndex((s) => s.kind === source.kind);
-          if (existingIdx >= 0) {
-            const oldSourceId = prev.sources[existingIdx]!.sourceId;
-            const nextSources = [...prev.sources];
-            nextSources[existingIdx] = source;
-            const nextLayers = prev.layers.map((layer) =>
-              'sourceId' in layer && layer.sourceId === oldSourceId
-                ? ({ ...layer, sourceId: source.sourceId } as StickerLayer)
-                : layer,
-            );
-            return { ...prev, sources: nextSources, layers: nextLayers };
-          }
-        }
-
-        if (prev.sources.length >= 6) {
-          return prev;
-        }
-        return { ...prev, sources: [...prev.sources, source] };
-      });
-      showToast(`Bound ${source.sourceId}`);
-    },
-    [commitSpec, showToast],
-  );
-
-  const removeSource = useCallback(
-    (sourceId: string) => {
-      commitSpec((prev) => {
-        const remaining = prev.sources.filter((s) => s.sourceId !== sourceId);
-        const fallbackId = remaining[0]?.sourceId ?? '';
-        const nextLayers = prev.layers.map((layer) =>
-          'sourceId' in layer && layer.sourceId === sourceId && fallbackId
-            ? ({ ...layer, sourceId: fallbackId } as StickerLayer)
-            : layer,
-        );
-        return { ...prev, sources: remaining, layers: nextLayers };
-      });
-    },
-    [commitSpec],
-  );
-
-  const addLayer = useCallback(
-    (type: StickerLayer['type'], explicitSourceId?: string) => {
-      const targetSource =
-        explicitSourceId ??
-        (type === 'trending-strip'
-          ? (spec.sources.find((s) => s.kind === 'trending')?.sourceId ?? 'trending:coins')
-          : (spec.sources[0]?.sourceId ?? 'coin:bitcoin'));
-
-      const newLayer = createDefaultLayer(type, targetSource);
-      commitSpec((prev) => {
-        if (prev.layers.length >= 12) return prev;
+        if (prev.layers.length >= 16) return prev;
         const nextSources = [...prev.sources];
-        if (type === 'trending-strip' && !nextSources.some((s) => s.sourceId === targetSource)) {
-          nextSources.push({
-            sourceId: 'trending:coins',
-            kind: 'trending',
-            category: 'coins',
-            limit: 3,
+        const nextLayers = [...prev.layers];
+
+        const upsertSource = (src: DataSourceSpec): string => {
+          if (!nextSources.some((s) => s.sourceId === src.sourceId)) {
+            if (nextSources.length < 6) {
+              nextSources.push(src);
+            }
+          }
+          return src.sourceId;
+        };
+
+        if (payload.kind === 'coin') {
+          const sid = upsertSource({
+            sourceId: `coin:${payload.id}`,
+            kind: 'coin',
+            id: payload.id,
+            vsCurrency: payload.vsCurrency ?? 'usd',
           });
+          const imgLayer = createFreeformLayer('asset-image', sid, pos, {
+            id: createdId,
+            size: 122,
+            mask: 'circle',
+          });
+          nextLayers.push(imgLayer);
+          if (payload.withPrice && nextLayers.length < 16) {
+            nextLayers.push(
+              createFreeformLayer('price', sid, { x: pos.x, y: pos.y + 82 }, { size: 'md' }),
+            );
+          }
+        } else if (payload.kind === 'nft') {
+          const sid = upsertSource({
+            sourceId: `nft:${payload.id}`,
+            kind: 'nft',
+            id: payload.id,
+          });
+          const imgLayer = createFreeformLayer('asset-image', sid, pos, {
+            id: createdId,
+            size: 146,
+            mask: 'squircle',
+          });
+          nextLayers.push(imgLayer);
+          if (payload.withFloor && nextLayers.length < 16) {
+            nextLayers.push(
+              createFreeformLayer(
+                'price',
+                sid,
+                { x: pos.x, y: pos.y + 92 },
+                {
+                  currencyMode: 'native',
+                  size: 'sm',
+                  label: 'FLOOR',
+                },
+              ),
+            );
+          }
+        } else if (payload.kind === 'doodle') {
+          const meta = DOODLE_CATALOG.find((d) => d.kind === payload.doodle);
+          const doodleLayer = createFreeformLayer('doodle', '', pos, {
+            id: createdId,
+            kind: payload.doodle,
+            size: meta?.defaultSize ?? 88,
+            color: payload.color,
+            rotation: meta?.category === 'meme-prop' ? 0 : Math.round((Math.random() - 0.5) * 18),
+          });
+          nextLayers.push(doodleLayer);
+        } else if (payload.kind === 'stamp') {
+          const stampLayer = createFreeformLayer('stamp', '', pos, {
+            id: createdId,
+            text: payload.text,
+            tone: payload.tone,
+            rotation: Math.round((Math.random() - 0.5) * 18),
+          });
+          nextLayers.push(stampLayer);
+        } else if (payload.kind === 'caption') {
+          const captionLayer = createFreeformLayer('caption', '', pos, {
+            id: createdId,
+            text: payload.text,
+            color: payload.color ?? '#FFD43B',
+            font: 'bubbly',
+            size: 34,
+            rotation: Math.round((Math.random() - 0.5) * 12),
+          });
+          nextLayers.push(captionLayer);
+        } else if (payload.kind === 'layer') {
+          let sid = nextSources[0]?.sourceId ?? 'nft:pudgy-penguins';
+          if (payload.sourceSpec) {
+            sid = upsertSource(payload.sourceSpec);
+          } else if (payload.layerType === 'trending-strip') {
+            sid = upsertSource({
+              sourceId: 'trending:nfts',
+              kind: 'trending',
+              category: 'nfts',
+              limit: 3,
+            });
+          } else if (nextSources.length === 0) {
+            sid = upsertSource({
+              sourceId: 'nft:pudgy-penguins',
+              kind: 'nft',
+              id: 'pudgy-penguins',
+            });
+          }
+          const layer = createFreeformLayer(payload.layerType, sid, pos, { id: createdId });
+          nextLayers.push(layer);
         }
+
         return {
           ...prev,
+          layout: 'freeform',
           sources: nextSources,
-          layers: [...prev.layers, newLayer],
+          layers: nextLayers,
         };
       });
-      setSelectedLayerId(newLayer.id);
+
+      setSelectedLayerId(createdId);
+      triggerBurst((pos.x / 512) * 100, (pos.y / 512) * 100);
+      if (isMashupBonus) {
+        awardXp(25);
+        showToast('Coin × NFT Mashup Combo! +25 XP ✨');
+      } else {
+        awardXp(10);
+      }
     },
-    [commitSpec, spec.sources],
+    [awardXp, commitSpec, showToast, spec.layers.length, spec.sources, triggerBurst],
+  );
+
+  /**
+   * 1-Click Viral NFT 6-Pack Generator!
+   * Builds 6 expressive reaction memes for any CoinGecko NFT, resolves live artwork + floor,
+   * loads the pack onto the Sheet tab, and opens sticker #1 on the desk ready to customize!
+   */
+  const generateMemePackForNft = useCallback(
+    async (nftId: string, displayName?: string) => {
+      setGeneratingPack(true);
+      try {
+        const source: DataSourceSpec = { sourceId: `nft:${nftId}`, kind: 'nft', id: nftId };
+        const resolved = await resolveSources([source]);
+        const nftData = resolved[source.sourceId];
+        const cleanName = nftData?.kind === 'nft' ? nftData.name : (displayName ?? nftId);
+        const generated = generateNftMemePack(nftId, cleanName);
+
+        const now = new Date().toISOString();
+        const entries: PackEntry[] = generated.map((s, idx) => ({
+          id: `meme-${nftId}-${Date.now().toString(36)}-${idx}`,
+          spec: s,
+          resolvedSnapshot: resolved,
+          savedAt: now,
+        }));
+
+        setPackName(`${nftId}-meme-pack`);
+        setPackItems(entries);
+        commitSpec(() => structuredClone(generated[0]!));
+        setResolvedSources(resolved);
+        setSelectedLayerId(null);
+        setTunerOpen(false);
+        setActiveTab('sheet');
+        triggerBurst(50, 48);
+        awardXp(50);
+        showToast(`Built 6-Sticker "${cleanName}" Meme Pack! +50 XP 🔥`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Could not build meme pack for that NFT');
+      } finally {
+        setGeneratingPack(false);
+      }
+    },
+    [awardXp, commitSpec, showToast, triggerBurst],
   );
 
   const updateLayer = useCallback(
@@ -377,53 +639,212 @@ export function useStudioStore() {
 
   const removeLayer = useCallback(
     (id: string) => {
+      if (spec.layers.length <= 1) return;
       commitSpec((prev) => {
         if (prev.layers.length <= 1) return prev;
-        const nextLayers = prev.layers.filter((l) => l.id !== id);
-        if (selectedLayerId === id) {
-          setSelectedLayerId(nextLayers[0]?.id ?? null);
-        }
-        return { ...prev, layers: nextLayers };
+        return { ...prev, layers: prev.layers.filter((l) => l.id !== id) };
       });
+      if (selectedLayerId === id) {
+        setSelectedLayerId(null);
+        setTunerOpen(false);
+      }
     },
-    [commitSpec, selectedLayerId],
+    [commitSpec, selectedLayerId, spec.layers.length],
   );
 
   const duplicateLayer = useCallback(
     (id: string) => {
+      const original = spec.layers.find((l) => l.id === id);
+      if (!original || spec.layers.length >= 16) return;
+      const copyId = makeLayerId(original.type);
       commitSpec((prev) => {
-        if (prev.layers.length >= 12) return prev;
+        if (prev.layers.length >= 16) return prev;
         const idx = prev.layers.findIndex((l) => l.id === id);
         if (idx < 0) return prev;
-        const original = prev.layers[idx]!;
+        const sourceLayer = prev.layers[idx]!;
         const copy: StickerLayer = {
-          ...structuredClone(original),
-          id: makeLayerId(original.type),
+          ...structuredClone(sourceLayer),
+          id: copyId,
+          x: Math.min(450, (sourceLayer.x ?? 256) + 26),
+          y: Math.min(450, (sourceLayer.y ?? 256) + 22),
         };
         const nextLayers = [...prev.layers];
         nextLayers.splice(idx + 1, 0, copy);
-        setSelectedLayerId(copy.id);
+        return { ...prev, layers: nextLayers };
+      });
+      setSelectedLayerId(copyId);
+    },
+    [commitSpec, spec.layers],
+  );
+
+  const shiftLayerOrder = useCallback(
+    (id: string, direction: 'front' | 'back') => {
+      commitSpec((prev) => {
+        const idx = prev.layers.findIndex((l) => l.id === id);
+        if (idx < 0) return prev;
+        const nextLayers = [...prev.layers];
+        const [item] = nextLayers.splice(idx, 1);
+        if (!item) return prev;
+        if (direction === 'front') nextLayers.push(item);
+        else nextLayers.unshift(item);
         return { ...prev, layers: nextLayers };
       });
     },
     [commitSpec],
   );
 
-  const moveLayer = useCallback(
-    (id: string, direction: 'up' | 'down') => {
-      commitSpec((prev) => {
-        const idx = prev.layers.findIndex((l) => l.id === id);
-        if (idx < 0) return prev;
-        const swapWith = direction === 'up' ? idx - 1 : idx + 1;
-        if (swapWith < 0 || swapWith >= prev.layers.length) return prev;
-        const nextLayers = [...prev.layers];
-        const temp = nextLayers[idx]!;
-        nextLayers[idx] = nextLayers[swapWith]!;
-        nextLayers[swapWith] = temp;
-        return { ...prev, layers: nextLayers };
-      });
+  const clearCanvas = useCallback(() => {
+    const fresh = createSticker({ title: 'Blank Meme Sticker', layout: 'freeform' })
+      .useNft('pudgy-penguins')
+      .shell({ shape: 'freeform', palette: 'candy-pop', finish: 'vinyl', borderWidth: 14 })
+      .addAssetImage({
+        sourceId: 'nft:pudgy-penguins',
+        mask: 'squircle',
+        size: 154,
+        x: 256,
+        y: 230,
+      })
+      .addCaption({
+        text: 'DROP PROPS!',
+        font: 'bubbly',
+        size: 30,
+        color: '#FF5C93',
+        x: 256,
+        y: 356,
+        rotation: -2,
+      })
+      .build();
+    commitSpec(() => fresh);
+    setSelectedLayerId(null);
+    setTunerOpen(false);
+    showToast('Fresh sticker canvas ready — drop meme props on!');
+  }, [commitSpec, showToast]);
+
+  const surpriseMe = useCallback(
+    (liveCoins: ResolvedCoinData[]) => {
+      const nftPool = [
+        'pudgy-penguins',
+        'bored-ape-yacht-club',
+        'milady-maker',
+        'mad-lads',
+        'cryptopunks',
+        'azuki',
+      ];
+      const coinPool = liveCoins.length
+        ? liveCoins.slice(0, 8).map((c) => c.id)
+        : ['bitcoin', 'ethereum', 'solana', 'pepe'];
+      const faceProps: Array<{ kind: DoodleKind; dx: number; dy: number; size: number }> = [
+        { kind: 'laser-eyes', dx: 12, dy: -16, size: 132 },
+        { kind: 'shades', dx: 0, dy: -20, size: 108 },
+        { kind: 'tears', dx: 0, dy: 18, size: 116 },
+        { kind: 'crown', dx: -10, dy: -96, size: 86 },
+        { kind: 'clown-nose', dx: 0, dy: 8, size: 54 },
+      ];
+      const sideCharms: DoodleKind[] = [
+        'money-wings',
+        'question',
+        'sweat',
+        'anger',
+        'sparkles',
+        'rocket',
+        'diamond',
+        'flame',
+        'gecko',
+      ];
+      const shapes: StickerShape[] = ['freeform', 'cloud-puff', 'scalloped-seal', 'speech-bubble'];
+      const palettes: PaletteId[] = [
+        'candy-pop',
+        'butter-mint',
+        'bubblegum',
+        'sky-bounce',
+        'obsidian-gold',
+      ];
+      const finishes: StickerFinish[] = ['vinyl', 'gloss', 'holo', 'outline'];
+      const memes = [
+        'SWEEP IT!',
+        'LFG!!',
+        'U SOLD?!',
+        "I'M FINE",
+        'WEN FLOOR?',
+        'DIAMOND PAWS',
+        'GM WHALES!',
+        'COOKED',
+      ];
+      const colors = ['#FF5C93', '#FFD43B', '#22C55E', '#38BDF8', '#FF2A55'];
+
+      const pick = <T>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)]!;
+      const nftId = pick(nftPool);
+      const prop = pick(faceProps);
+      const charm = pick(sideCharms);
+      const addCoinBadge = Math.random() > 0.55;
+      const coinId = pick(coinPool);
+
+      const builder = createSticker({
+        title: `${nftId.split('-')[0]!.toUpperCase()} Meme`,
+        layout: 'freeform',
+      })
+        .useNft(nftId)
+        .shell({
+          shape: pick(shapes),
+          palette: pick(palettes),
+          finish: pick(finishes),
+          borderWidth: 14,
+        })
+        .addCaption({
+          text: pick(memes),
+          font: 'bubbly',
+          size: 36,
+          color: pick(colors),
+          x: 256,
+          y: 98,
+          rotation: Math.round((Math.random() - 0.5) * 14),
+        })
+        .addAssetImage({
+          sourceId: `nft:${nftId}`,
+          mask: 'squircle',
+          size: 156,
+          x: 252,
+          y: 234,
+          rotation: -4,
+        })
+        .addDoodle({
+          kind: prop.kind,
+          size: prop.size,
+          x: 252 + prop.dx,
+          y: 234 + prop.dy,
+          rotation: -4,
+        })
+        .addDoodle({ kind: charm, size: 80, x: 380, y: 164, rotation: 14 })
+        .addPrice({
+          sourceId: `nft:${nftId}`,
+          currencyMode: 'native',
+          size: 'md',
+          label: 'FLOOR',
+          x: 256,
+          y: 372,
+          rotation: 2,
+        })
+        .addDelta({ sourceId: `nft:${nftId}`, timeframe: '24h', x: 134, y: 318, rotation: -8 });
+
+      if (addCoinBadge) {
+        builder.useCoin(coinId, { vsCurrency: 'usd' }).addAssetImage({
+          sourceId: `coin:${coinId}`,
+          mask: 'circle',
+          size: 74,
+          x: 132,
+          y: 168,
+          rotation: -12,
+        });
+      }
+
+      commitSpec(() => builder.build());
+      setSelectedLayerId(null);
+      setTunerOpen(false);
+      triggerBurst(50, 48);
+      awardXp(15);
+      showToast('🎲 Rolled a fresh viral NFT meme! +15 XP');
     },
-    [commitSpec],
+    [awardXp, commitSpec, showToast, triggerBurst],
   );
 
   const addCurrentToPack = useCallback(() => {
@@ -434,8 +855,10 @@ export function useStudioStore() {
       savedAt: new Date().toISOString(),
     };
     setPackItems((prev) => [...prev.slice(-29), entry]);
-    showToast(`Added "${spec.title}" to pack`);
-  }, [resolvedSources, showToast, spec]);
+    triggerBurst(50, 50);
+    awardXp(30);
+    showToast(`Stuck "${spec.title}" to your Meme Sheet! +30 XP ⭐`);
+  }, [awardXp, resolvedSources, showToast, spec, triggerBurst]);
 
   const removeFromPack = useCallback((id: string) => {
     setPackItems((prev) => prev.filter((item) => item.id !== id));
@@ -444,26 +867,26 @@ export function useStudioStore() {
   const loadFromPack = useCallback(
     (entry: PackEntry) => {
       commitSpec(() => structuredClone(entry.spec));
-      setSelectedLayerId(entry.spec.layers[0]?.id ?? null);
-      showToast(`Loaded "${entry.spec.title}" onto canvas`);
+      setSelectedLayerId(null);
+      setTunerOpen(false);
+      triggerBurst(50, 50);
+      showToast(`Peeled "${entry.spec.title}" onto the desk`);
     },
-    [commitSpec, showToast],
+    [commitSpec, showToast, triggerBurst],
   );
 
   return {
     spec,
     selectedLayerId,
     setSelectedLayerId,
+    tunerOpen,
+    setTunerOpen,
     activeTab,
     setActiveTab,
-    backdrop,
-    setBackdrop,
+    mat,
+    setMat,
     showGuides,
     setShowGuides,
-    tiltEnabled,
-    setTiltEnabled,
-    zoom,
-    setZoom,
     resolvedSources,
     loadingSources,
     sourceError,
@@ -476,19 +899,26 @@ export function useStudioStore() {
     applyRecipe,
     setTitle,
     updateShell,
-    bindSource,
-    removeSource,
-    addLayer,
+    ensureSourceAndDrop,
+    generateMemePackForNft,
+    generatingPack,
+    snapshotHistory,
+    updateLayerLive,
     updateLayer,
     removeLayer,
     duplicateLayer,
-    moveLayer,
+    shiftLayerOrder,
+    clearCanvas,
+    surpriseMe,
     packName,
     setPackName,
     packItems,
     addCurrentToPack,
     removeFromPack,
     loadFromPack,
+    xp,
+    crafterRank: getCrafterRank(xp),
+    bursts,
     toast,
     showToast,
   };

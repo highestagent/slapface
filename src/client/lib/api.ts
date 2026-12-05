@@ -3,6 +3,7 @@ import type {
   ExportFormat,
   ResolvedCoinData,
   ResolvedSourceMap,
+  ResolvedTrendingItem,
   StickerSpec,
 } from '../../shared/sticker';
 
@@ -76,6 +77,15 @@ export function fetchHealth(): Promise<ApiHealthResponse> {
 
 export function searchCoinGecko(query: string): Promise<SearchResponse> {
   return fetchJson<SearchResponse>(`/api/v1/search?q=${encodeURIComponent(query)}`);
+}
+
+export async function fetchTrending(): Promise<{
+  coins: ResolvedTrendingItem[];
+  nfts: ResolvedTrendingItem[];
+}> {
+  return fetchJson<{ coins: ResolvedTrendingItem[]; nfts: ResolvedTrendingItem[] }>(
+    '/api/v1/trending',
+  );
 }
 
 export async function fetchTopCoins(vsCurrency = 'usd', perPage = 16): Promise<ResolvedCoinData[]> {

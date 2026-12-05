@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Code2, Download, Layers, PackagePlus } from 'lucide-react';
+import {
+  ChevronDown,
+  ClipboardCopy,
+  Code2,
+  Dices,
+  Download,
+  PackagePlus,
+  Share2,
+  Sparkles,
+} from 'lucide-react';
 import type { ExportFormat } from '../../shared/sticker';
 import type { ApiHealthResponse } from '../lib/api';
 
@@ -8,10 +17,14 @@ interface TopBarProps {
   onTitleChange: (title: string) => void;
   health: ApiHealthResponse | null;
   packCount: number;
+  crafterRank: { level: number; label: string; progressPct: number };
   exporting: boolean;
-  onOpenPack: () => void;
+  onOpenSheet: () => void;
+  onSurpriseMe: () => void;
   onOpenApi: () => void;
   onExport: (format: ExportFormat) => void;
+  onCopyPng: () => void;
+  onShareX: () => void;
   onAddToPack: () => void;
 }
 
@@ -20,10 +33,14 @@ export function TopBar({
   onTitleChange,
   health,
   packCount,
+  crafterRank,
   exporting,
-  onOpenPack,
+  onOpenSheet,
+  onSurpriseMe,
   onOpenApi,
   onExport,
+  onCopyPng,
+  onShareX,
   onAddToPack,
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -40,61 +57,88 @@ export function TopBar({
     return () => window.removeEventListener('mousedown', handleClick);
   }, [menuOpen]);
 
-  const modeLabel = health ? `${health.coingecko.mode.toUpperCase()} API` : 'CONNECTING';
+  const modeLabel = health ? `${health.coingecko.mode.toUpperCase()} LIVE` : 'SYNCING';
 
   return (
-    <header className="topbar">
-      <div className="topbar-left">
-        <div className="brand-lockup">
-          <div className="brand-mark" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-              <rect x="2" y="2" width="20" height="20" rx="6" stroke="#12B86A" strokeWidth="2.4" />
-              <circle cx="12" cy="12" r="4.5" fill="#12B86A" />
-              <circle cx="12" cy="12" r="1.8" fill="#FFFFFF" />
+    <header className="play-topbar">
+      <div className="play-topbar-left">
+        <div className="sticker-brand">
+          <div className="sticker-brand-badge" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <circle cx="12" cy="12" r="9.5" fill="#4ADE80" stroke="#23202A" strokeWidth="2.2" />
+              <circle cx="9" cy="10.5" r="1.7" fill="#23202A" />
+              <circle cx="15" cy="10.5" r="1.7" fill="#23202A" />
+              <circle cx="6.8" cy="13" r="1.5" fill="#FF8FAB" />
+              <circle cx="17.2" cy="13" r="1.5" fill="#FF8FAB" />
+              <path
+                d="M9.5 14.5 Q12 17.2 14.5 14.5"
+                stroke="#23202A"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
             </svg>
           </div>
-          <span className="brand-name">GeckoStamp</span>
+          <span className="sticker-brand-text">GeckoStamp</span>
         </div>
 
         <input
           type="text"
-          className="title-input"
+          className="play-title-input"
           value={title}
           onChange={(e) => onTitleChange(e.target.value)}
           aria-label="Sticker title"
           maxLength={80}
         />
 
-        <span className="status-pill" title="CoinGecko backend connection status">
-          <span
-            className={`status-dot ${health?.coingecko.connected === false ? 'offline' : ''}`}
-          />
+        <span className="live-chip" title="Live CoinGecko backend connection">
+          <span className="live-dot" />
           {modeLabel}
         </span>
       </div>
 
-      <div className="topbar-right">
-        <button type="button" className="btn" onClick={onOpenPack}>
-          <Layers size={14} />
-          <span>Pack</span>
-          {packCount > 0 && <span className="badge-count">{packCount}</span>}
+      {/* Gamified Crafter Progress & Pack Sheet Pill */}
+      <button
+        type="button"
+        className="xp-pill"
+        onClick={onOpenSheet}
+        title="Open your NFT Meme Sticker Sheet"
+      >
+        <Sparkles size={15} color="#FF5C93" />
+        <span className="xp-rank">
+          Lv.{crafterRank.level} {crafterRank.label}
+        </span>
+        <div className="xp-bar-track" aria-hidden="true">
+          <div className="xp-bar-fill" style={{ width: `${crafterRank.progressPct}%` }} />
+        </div>
+        <span className="xp-count-badge">Pack {packCount}</span>
+      </button>
+
+      <div className="play-topbar-right">
+        <button
+          type="button"
+          className="toy-btn toy-btn-sunny"
+          onClick={onSurpriseMe}
+          title="Roll a fresh viral NFT meme sticker"
+        >
+          <Dices size={15} />
+          <span>Meme Roll!</span>
         </button>
 
-        <button type="button" className="btn" onClick={onOpenApi}>
-          <Code2 size={14} />
+        <button type="button" className="toy-btn" onClick={onOpenApi}>
+          <Code2 size={15} />
           <span>API</span>
         </button>
 
         <div className="export-menu-wrap" ref={menuRef}>
           <button
             type="button"
-            className="btn btn-primary"
+            className="toy-btn toy-btn-green"
             disabled={exporting}
             onClick={() => setMenuOpen((o) => !o)}
           >
-            <Download size={14} />
-            <span>{exporting ? 'Rendering…' : 'Export'}</span>
-            <ChevronDown size={13} />
+            <Download size={15} />
+            <span>{exporting ? 'Peeling…' : 'Peel & Share'}</span>
+            <ChevronDown size={14} />
           </button>
 
           {menuOpen && (
@@ -104,12 +148,50 @@ export function TopBar({
                 className="export-item"
                 onClick={() => {
                   setMenuOpen(false);
+                  onCopyPng();
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <ClipboardCopy size={16} />
+                  <div>
+                    <div className="export-item-title">Copy 512px PNG</div>
+                    <div className="export-item-sub">Paste right into X, Discord, TG</div>
+                  </div>
+                </div>
+                <span className="export-item-tag">COPY</span>
+              </button>
+
+              <button
+                type="button"
+                className="export-item"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onShareX();
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Share2 size={16} />
+                  <div>
+                    <div className="export-item-title">Post Meme on X</div>
+                    <div className="export-item-sub">Copies PNG + opens share draft</div>
+                  </div>
+                </div>
+                <span className="export-item-tag">X</span>
+              </button>
+
+              <div className="export-divider" />
+
+              <button
+                type="button"
+                className="export-item"
+                onClick={() => {
+                  setMenuOpen(false);
                   onExport('webp');
                 }}
               >
                 <div>
-                  <div className="export-item-title">Chat Sticker WebP</div>
-                  <div className="export-item-sub">512×512 transparent · Telegram / WA</div>
+                  <div className="export-item-title">Telegram / WhatsApp WebP</div>
+                  <div className="export-item-sub">512×512 transparent die-cut</div>
                 </div>
                 <span className="export-item-tag">WEBP</span>
               </button>
@@ -123,8 +205,8 @@ export function TopBar({
                 }}
               >
                 <div>
-                  <div className="export-item-title">Crisp Sticker PNG</div>
-                  <div className="export-item-sub">512×512 transparent · Discord / Web</div>
+                  <div className="export-item-title">Discord / Shareable PNG</div>
+                  <div className="export-item-sub">512×512 crisp transparent</div>
                 </div>
                 <span className="export-item-tag">PNG</span>
               </button>
@@ -138,8 +220,8 @@ export function TopBar({
                 }}
               >
                 <div>
-                  <div className="export-item-title">Portable Vector SVG</div>
-                  <div className="export-item-sub">Self-contained embedded assets</div>
+                  <div className="export-item-title">Scalable Vector SVG</div>
+                  <div className="export-item-sub">Self-contained portable vector</div>
                 </div>
                 <span className="export-item-tag">SVG</span>
               </button>
@@ -155,10 +237,10 @@ export function TopBar({
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <PackagePlus size={15} />
+                  <PackagePlus size={16} />
                   <div>
-                    <div className="export-item-title">Save to Sticker Pack</div>
-                    <div className="export-item-sub">Collect &amp; export ZIP bundle</div>
+                    <div className="export-item-title">Stick onto Meme Sheet</div>
+                    <div className="export-item-sub">Collect &amp; export ZIP pack</div>
                   </div>
                 </div>
               </button>

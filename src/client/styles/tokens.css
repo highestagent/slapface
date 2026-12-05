@@ -1,4 +1,44 @@
 @font-face {
+  font-family: 'Fredoka';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/Fredoka-SemiBold.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Fredoka';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/Fredoka-Bold.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/Nunito-SemiBold.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/Nunito-Bold.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('/fonts/Nunito-ExtraBold.ttf') format('truetype');
+}
+
+@font-face {
   font-family: 'Plus Jakarta Sans';
   font-style: normal;
   font-weight: 500;
@@ -47,42 +87,42 @@
 }
 
 :root {
-  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-display: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
+  --font-bubbly: 'Fredoka', 'Nunito', sans-serif;
+  --font-sans: 'Nunito', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Space Grotesk', 'Fredoka', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
-  /* Precision Light Craft Studio Palette */
-  --bg-workbench: #f3f5f7;
-  --bg-panel: #ffffff;
-  --bg-subtle: #f7f9fb;
-  --bg-chip: #eef2f6;
-  --bg-hover: #e8edf3;
+  /* Joyful Tactile Sticker-Desk Tokens */
+  --ink: #23202a;
+  --ink-soft: #5c546e;
+  --ink-muted: #8c83a0;
 
-  --border-hairline: #e3e8ef;
-  --border-strong: #cdd6e2;
+  --desk-cream: #fff8ee;
+  --surface-card: #ffffff;
+  --surface-tint: #fff4e4;
+  --surface-pill: #f6effa;
 
-  --ink-primary: #111418;
-  --ink-secondary: #4a5565;
-  --ink-muted: #828e9f;
+  --gecko-green: #22c55e;
+  --gecko-green-dark: #159947;
+  --gecko-mint: #dcfce7;
+  --berry: #ff5c93;
+  --berry-soft: #ffe4ef;
+  --sunny: #ffd43b;
+  --sunny-soft: #fff5cc;
+  --sky: #38bdf8;
+  --sky-soft: #e0f2fe;
+  --grape: #a855f7;
+  --grape-soft: #f3e8ff;
+  --coral: #ff5c5c;
 
-  --accent-emerald: #0e9455;
-  --accent-emerald-bright: #12b86a;
-  --accent-emerald-soft: #e6f7ee;
-  --accent-coral: #e5484d;
-  --accent-coral-soft: #fdecec;
-  --accent-blue: #2563eb;
-  --accent-blue-soft: #e9f0fe;
+  --border-toy: 2px solid var(--ink);
+  --shadow-toy: 0 4px 0 var(--ink);
+  --shadow-toy-sm: 0 2.5px 0 var(--ink);
+  --shadow-float: 0 12px 28px rgba(35, 32, 42, 0.14), 0 4px 0 var(--ink);
 
-  --cta-dark: #12161c;
-  --cta-dark-hover: #202733;
-
-  --shadow-panel: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-float: 0 8px 24px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
-  --shadow-popover: 0 18px 42px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
-
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
   --radius-pill: 999px;
 }
 
@@ -99,13 +139,13 @@ body,
   padding: 0;
   height: 100%;
   width: 100%;
-  background: var(--bg-workbench);
-  color: var(--ink-primary);
+  background: var(--desk-cream);
+  color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: 13.5px;
+  line-height: 1.4;
   -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+  overflow: hidden;
 }
 
 button,
