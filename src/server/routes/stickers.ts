@@ -1,0 +1,167 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import {
+  STARTER_RECIPES,
+  STICKER_PALETTES,
+  buildQuickStickerSpec,
+  dataSourceSpecSchema,
+  exportFormatSchema,
+  packExportRequestSchema,
+  renderRequestSchema,
+  renderStickerSvg,
+  statMetricSchema,
+  stickerFinishSchema,
+  stickerShapeSchema,
+} from '../../shared/sticker';
+import type { CoinGeckoClient } from '../services/coingecko';
+import type { ImageProxyService } from '../services/image-proxy';
+import { buildStickerPackZip, rasterizeStickerSvg, slugifyFilename } from '../services/rasterizer';
+import { resolveStickerSources } from '../services/source-resolver';
+
+const resolveSourcesBodySchema = z.object({
+  sources: z.array(dataSourceSpecSchema).max(10),
+});
+
+export function createStickerRoutes(coingecko: CoinGeckoClient, imageProxy: ImageProxyService) {
+  const router = new Hono();
+
+  router.get('/stickers/presets', (c) => {
+    return c.json({
+      recipes: STARTER_RECIPES,
+      shapes: stickerShapeSchema.options,
+      finishes: stickerFinishSchema.options,
+      palettes: Object.values(STICKER_PALETTES),
+      statMetrics: statMetricSchema.options,
+      layerTypes: [
+        'asset-image',
+        'identity',
+        'price',
+        'delta',
+        'sparkline',
+        'stats',
+        'trending-strip',
+        'caption',
+        'stamp',
+      ],
+    });
+  });
+
+  router.post('/stickers/resolve', async (c) => {
+    const body = await c.req.json();
+    const parsed = resolveSourcesBodySchema.parse(body);
+    const resolved = await resolveStickerSources(parsed.sources, coingecko, imageProxy, {
+      inlineImages: false,
+    });
+    return c.json({ sources: resolved });
+  });
+
+  router.get('/stickers/quick', async (c) => {
+    const formatRaw = c.req.query('format') ?? 'png';
+    const format = exportFormatSchema.parse(formatRaw.toLowerCase());
+    const sizeParam = Number(c.req.query('size') ?? 512);
+    const size = Number.isFinite(sizeParam)
+      ? Math.min(1024, Math.max(128, Math.round(sizeParam)))
+      : 512;
+    const borderParam = c.req.query('border_width');
+    const trendingParam = c.req.query('trending');
+    const download = c.req.query('download') === 'true' || c.req.query('download') === '1';
+
+    const spec = buildQuickStickerSpec({
+      coin: c.req.query('coin') || undefined,
+      nft: c.req.query('nft') || undefined,
+      trending: trendingParam === 'coins' || trendingParam === 'nfts' ? trendingParam : undefined,
+      global: c.req.query('global') === 'true' || c.req.query('global') === '1',
+      vsCurrency: c.req.query('vs_currency') || undefined,
+      blocks: c.req.query('blocks') || undefined,
+      shape: c.req.query('shape') || undefined,
+      finish: c.req.query('finish') || undefined,
+      palette: c.req.query('palette') || undefined,
+      borderWidth: borderParam !== undefined ? Number(borderParam) : undefined,
+      caption: c.req.query('caption') || undefined,
+      stamp: c.req.query('stamp') || undefined,
+      title: c.req.query('title') || undefined,
+    });
+
+    const resolved = await resolveStickerSources(spec.sources, coingecko, imageProxy, {
+      inlineImages: true,
+    });
+    const svg = renderStickerSvg(spec, resolved, { size, includeGuides: false });
+    const rendered = await rasterizeStickerSvg(svg, format, size);
+    const filename = `${slugifyFilename(spec.title)}.${rendered.extension}`;
+
+    const headers: Record<string, string> = {
+      'Content-Type': rendered.contentType,
+      'Cache-Control': 'public, max-age=60',
+      'X-Sticker-Format': rendered.extension,
+      'X-Sticker-Dimensions': `${size}x${size}`,
+      'X-Data-Sources': spec.sources.map((s) => s.sourceId).join(','),
+    };
+
+    if (download) {
+      headers['Content-Disposition'] = `attachment; filename="${filename}"`;
+    }
+
+    return new Response(new Uint8Array(rendered.buffer), { status: 200, headers });
+  });
+
+  router.post('/stickers/render', async (c) => {
+    const body = await c.req.json();
+    const parsed = renderRequestSchema.parse(body);
+
+    const resolved = await resolveStickerSources(parsed.spec.sources, coingecko, imageProxy, {
+      inlineImages: true,
+    });
+    const svg = renderStickerSvg(parsed.spec, resolved, {
+      size: parsed.size,
+      includeGuides: parsed.includeGuides,
+    });
+    const rendered = await rasterizeStickerSvg(svg, parsed.format, parsed.size);
+    const filename = `${slugifyFilename(parsed.spec.title)}.${rendered.extension}`;
+
+    return new Response(new Uint8Array(rendered.buffer), {
+      status: 200,
+      headers: {
+        'Content-Type': rendered.contentType,
+        'Content-Disposition': `attachment; filename="${filename}"`,
+        'X-Sticker-Format': rendered.extension,
+        'X-Sticker-Dimensions': `${parsed.size}x${parsed.size}`,
+        'X-Data-Sources': parsed.spec.sources.map((s) => s.sourceId).join(','),
+      },
+    });
+  });
+
+  router.post('/stickers/pack', async (c) => {
+    const body = await c.req.json();
+    const parsed = packExportRequestSchema.parse(body);
+
+    const renderedItems = await Promise.all(
+      parsed.stickers.map(async (spec) => {
+        const resolved = await resolveStickerSources(spec.sources, coingecko, imageProxy, {
+          inlineImages: true,
+        });
+        const svg = renderStickerSvg(spec, resolved, { size: parsed.size, includeGuides: false });
+        return { spec, svg };
+      }),
+    );
+
+    const zipBuffer = await buildStickerPackZip({
+      name: parsed.name,
+      format: parsed.format,
+      size: parsed.size,
+      items: renderedItems,
+    });
+
+    const filename = `${slugifyFilename(parsed.name)}.zip`;
+
+    return new Response(new Uint8Array(zipBuffer), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/zip',
+        'Content-Disposition': `attachment; filename="${filename}"`,
+        'X-Pack-Count': String(parsed.stickers.length),
+      },
+    });
+  });
+
+  return router;
+}

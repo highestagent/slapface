@@ -1,0 +1,140 @@
+import { Hono } from 'hono';
+import type { CoinGeckoClient } from '../services/coingecko';
+import type { ImageProxyService } from '../services/image-proxy';
+
+export function createMarketRoutes(coingecko: CoinGeckoClient, imageProxy: ImageProxyService) {
+  const router = new Hono();
+
+  router.get('/health', async (c) => {
+    let pingOk = false;
+    let geckoSays: string | undefined;
+    try {
+      const ping = await coingecko.ping();
+      pingOk = ping.ok;
+      geckoSays = ping.geckoSays;
+    } catch {
+      pingOk = false;
+    }
+
+    return c.json({
+      status: 'ok',
+      service: 'geckostamp',
+      coingecko: {
+        mode: coingecko.getActiveMode(),
+        connected: pingOk,
+        geckoSays,
+      },
+      cache: coingecko.getCacheStats(),
+    });
+  });
+
+  router.get('/search', async (c) => {
+    const q = c.req.query('q') ?? c.req.query('query') ?? '';
+    const results = await coingecko.search(q);
+    return c.json({ query: q, ...results });
+  });
+
+  router.get('/coins/markets', async (c) => {
+    const vsCurrency = c.req.query('vs_currency') ?? 'usd';
+    const rawIds = c.req.query('ids');
+    const ids = rawIds
+      ? rawIds
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : undefined;
+    const category = c.req.query('category') || undefined;
+    const order = c.req.query('order') || 'market_cap_desc';
+    const perPage = Number(c.req.query('per_page') ?? 20);
+    const page = Number(c.req.query('page') ?? 1);
+    const sparkline = c.req.query('sparkline') !== 'false';
+
+    const coins = await coingecko.getCoinsMarkets({
+      vsCurrency,
+      ids,
+      category,
+      order,
+      perPage: Number.isFinite(perPage) ? perPage : 20,
+      page: Number.isFinite(page) ? page : 1,
+      sparkline,
+    });
+
+    return c.json({ vsCurrency, count: coins.length, coins });
+  });
+
+  router.get('/coins/:id', async (c) => {
+    const id = c.req.param('id');
+    const vsCurrency = c.req.query('vs_currency') ?? 'usd';
+    const coin = await coingecko.getCoinById(id, vsCurrency);
+    return c.json({ coin });
+  });
+
+  router.get('/coins/:id/chart', async (c) => {
+    const id = c.req.param('id');
+    const vsCurrency = c.req.query('vs_currency') ?? 'usd';
+    const days = c.req.query('days') ?? '7';
+    const chart = await coingecko.getCoinMarketChart(id, vsCurrency, days);
+    return c.json({ id, vsCurrency, days, ...chart });
+  });
+
+  router.get('/nfts', async (c) => {
+    const perPage = Number(c.req.query('per_page') ?? 40);
+    const page = Number(c.req.query('page') ?? 1);
+    const nfts = await coingecko.getNftsList({
+      perPage: Number.isFinite(perPage) ? perPage : 40,
+      page: Number.isFinite(page) ? page : 1,
+    });
+    return c.json({ count: nfts.length, nfts });
+  });
+
+  router.get('/nfts/:id', async (c) => {
+    const id = c.req.param('id');
+    const nft = await coingecko.getNftById(id);
+    return c.json({ nft });
+  });
+
+  router.get('/trending', async (c) => {
+    const trending = await coingecko.getTrending();
+    return c.json(trending);
+  });
+
+  router.get('/global', async (c) => {
+    const global = await coingecko.getGlobal();
+    return c.json({ global });
+  });
+
+  router.get('/onchain/search', async (c) => {
+    const q = c.req.query('q') ?? c.req.query('query') ?? '';
+    const pools = await coingecko.searchOnchainPools(q);
+    return c.json({ query: q, count: pools.length, pools });
+  });
+
+  router.get('/onchain/networks/:network/tokens/:address', async (c) => {
+    const network = c.req.param('network');
+    const address = c.req.param('address');
+    const token = await coingecko.getOnchainToken(network, address);
+    return c.json({ token });
+  });
+
+  router.get('/assets/image', async (c) => {
+    const url = c.req.query('url');
+    if (!url) {
+      return c.json(
+        { error: { code: 'MISSING_URL', message: 'Query parameter "url" is required.' } },
+        400,
+      );
+    }
+
+    const image = await imageProxy.fetchImage(url);
+    return new Response(new Uint8Array(image.buffer), {
+      status: 200,
+      headers: {
+        'Content-Type': image.contentType,
+        'Cache-Control': 'public, max-age=3600',
+        'Cross-Origin-Resource-Policy': 'cross-origin',
+      },
+    });
+  });
+
+  return router;
+}
