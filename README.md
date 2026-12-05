@@ -1,18 +1,19 @@
 # GeckoStamp
 
-**Composable crypto sticker studio and REST API powered by the CoinGecko API.**
+**Playful drag-and-drop NFT meme sticker desk and composable REST API powered by the CoinGecko API.**
 
-GeckoStamp combines a tactile web workbench with a clean, composable HTTP and TypeScript API so you can mix live CoinGecko data—coins, logos, prices, 24h deltas, 7-day sparklines, NFT collection artwork and floor prices, trending lists, global market stats (including Fear & Greed Index), and GeckoTerminal onchain pools—into chat-ready `512×512` transparent **WebP**, **PNG**, portable **SVG**, and **ZIP sticker packs** for Telegram, WhatsApp, and Discord.
+GeckoStamp pairs a tactile, gamified sticker desk with a clean, composable HTTP and TypeScript API so you can turn live CoinGecko NFTs, coins, floor prices, 24h deltas, 7-day sparklines, trending collections, global stats (including Fear & Greed), and GeckoTerminal onchain pools into viral `512×512` transparent **WebP**, **PNG**, **SVG**, and **ZIP sticker packs** for Telegram, WhatsApp, Discord, and X.
 
 ---
 
 ## Features
 
-- **Composable Data & Layer Architecture** — Bind 1 to 6 live CoinGecko sources (`coin`, `nft`, `trending`, `global`, `onchain`) to a single sticker and stack reorderable blocks (`asset-image`, `identity`, `price`, `delta`, `sparkline`, `stats`, `trending-strip`, `caption`, `stamp`).
-- **Die-Cut Shells & Material Finishes** — Choose from 6 geometries (`die-cut-card`, `squircle`, `circle-seal`, `pill`, `ticket-stub`, `speech-bubble`), 6 curated palettes, custom color overrides, and 5 finishes (`vinyl`, `gloss`, `holo`, `matte`, `outline`).
-- **Pixel-Matched Vector & Raster Exports** — A single deterministic SVG renderer powers both the live studio preview and server-side `@resvg/resvg-js` + `sharp` rasterization using bundled OFL fonts (`Plus Jakarta Sans`, `Space Grotesk`, `JetBrains Mono`) and Base64-inlined CoinGecko CDN imagery.
-- **Chat-Ready Sticker Packs** — Collect up to 30 stickers in the Pack Tray and export a `.zip` bundle containing numbered `512×512` transparent stickers plus a `pack.json` manifest.
-- **Automatic Demo / Pro / Keyless Auth** — Keep your CoinGecko API key private on the server in `.env`. In `auto` mode, GeckoStamp automatically handles Demo and Pro endpoints or falls back cleanly to Keyless mode when no key is set.
+- **Drag-and-Drop Viral NFT Meme Desk** — Drag live Trending NFTs, coins, data badges, and **19 hand-crafted meme props & kawaii charms** (`Laser Eyes`, `Deal Shades`, `Cope Tears`, `Whale Crown`, `Clown Nose`, `Sweat Drop`, `Pop Vein`, `Wen ???`, `Cash Wings`, `Gecko Buddy`, `Moon Rocket`, and more) straight onto the canvas. Drag to move with center snap guides, pull the yellow knob to scale, spin the pink lollipop handle to rotate, or double-click captions and stamps to edit inline.
+- **1-Click Viral NFT 6-Pack Generator** — Pick any CoinGecko NFT collection (or call `GET /api/v1/stickers/meme-pack/:nftId`) to instantly cook a 6-sticker reaction pack (`Sweep`, `LFG Laser`, `Cope Tears`, `GM Whale`, `U Sold?!`, `Diamond Hands`) wired to live artwork and floor prices.
+- **Organic Die-Cut Vinyl Contours & Playful Shells** — Render freeform stickers with automatic thick rounded white vinyl die-cut borders (`freeform`), or pick from 10 geometries (`cloud-puff`, `scalloped-seal`, `starburst`, `heart`, `speech-bubble`, `ticket-stub`, `pill`, `die-cut-card`, `squircle`, `circle-seal`), 10 pastel/pro palettes, and 5 finishes (`vinyl`, `gloss`, `holo`, `matte`, `outline`).
+- **One-Click Share & Chat-Ready Packs** — Copy a crisp `512×512` transparent PNG straight to your clipboard, open an X share intent with live floor context, or export up to 30 stickers as a `.zip` pack (`WebP`, `PNG`, `SVG`, or `all` + `pack.json`).
+- **Pixel-Matched Vector & Raster Pipeline** — One deterministic SVG renderer drives both the live browser desk and server-side `@resvg/resvg-js` + `sharp` exports using bundled OFL fonts (`Fredoka`, `Nunito`, `Plus Jakarta Sans`, `Space Grotesk`, `JetBrains Mono`) and Base64-inlined CoinGecko CDN artwork.
+- **Automatic Demo / Pro / Keyless Auth** — Keep your CoinGecko API key private on the server in `.env`. In `auto` mode, GeckoStamp automatically handles Demo and Pro keys or runs cleanly in Keyless mode when no key is configured.
 
 ---
 
@@ -44,7 +45,7 @@ PORT=3001
 npm run dev
 ```
 
-- **Studio UI:** `http://localhost:5173` (proxies `/api/*` to the Hono server)
+- **Sticker Desk UI:** `http://localhost:5173` (proxies `/api/*` to the Hono server)
 - **REST API:** `http://localhost:3001/api/v1`
 
 ### Build & Run Production
@@ -54,7 +55,7 @@ npm run build
 npm start
 ```
 
-Serves both the REST API and the production Studio UI on `http://localhost:3001`.
+Serves both the REST API and the production Sticker Desk UI on `http://localhost:3001`.
 
 ---
 
@@ -77,29 +78,41 @@ Serves both the REST API and the production Studio UI on `http://localhost:3001`
 | `GET`  | `/api/v1/onchain/networks/:network/tokens/:address` | Live onchain token metadata and price                                 |
 | `GET`  | `/api/v1/assets/image?url=...`                      | Strict CoinGecko CDN image proxy                                      |
 
-### Composable Sticker Endpoints
+### Composable Sticker & Meme Pack Endpoints
 
-| Method | Endpoint                   | Description                                                              |
-| ------ | -------------------------- | ------------------------------------------------------------------------ |
-| `GET`  | `/api/v1/stickers/presets` | Starter recipes, shapes, finishes, palettes, and layer types             |
-| `POST` | `/api/v1/stickers/resolve` | Resolve one or more `DataSourceSpec` entries in a batched call           |
-| `GET`  | `/api/v1/stickers/quick`   | One-line composable sticker renderer (`svg`, `png`, `webp`)              |
-| `POST` | `/api/v1/stickers/render`  | Render any full composable `StickerSpec` JSON to `svg`, `png`, or `webp` |
-| `POST` | `/api/v1/stickers/pack`    | Export up to 30 composed stickers as a chat-ready `.zip` archive         |
+| Method | Endpoint                            | Description                                                                       |
+| ------ | ----------------------------------- | --------------------------------------------------------------------------------- |
+| `GET`  | `/api/v1/stickers/presets`          | Starter recipes, shapes, finishes, palettes, meme props/charms, and layer types   |
+| `POST` | `/api/v1/stickers/resolve`          | Resolve one or more `DataSourceSpec` entries in a batched call                    |
+| `GET`  | `/api/v1/stickers/quick`            | One-line composable sticker renderer (`svg`, `png`, `webp`, optional `?doodle=`)  |
+| `GET`  | `/api/v1/stickers/meme-pack/:nftId` | Generate a 6-sticker viral NFT meme pack (`JSON` or `?download=zip&format=webp`)  |
+| `POST` | `/api/v1/stickers/render`           | Render any full freeform or stacked `StickerSpec` JSON to `svg`, `png`, or `webp` |
+| `POST` | `/api/v1/stickers/pack`             | Export up to 30 composed stickers as a chat-ready `.zip` archive (`+ pack.json`)  |
 
-#### 1. Quick Composable URL (`GET`)
+#### 1. Instant 6-Sticker Viral NFT Meme Pack (`GET`)
 
 ```bash
-# Bitcoin vinyl die-cut sticker (512x512 transparent WebP for Telegram / WhatsApp)
-curl -sS "http://localhost:3001/api/v1/stickers/quick?coin=bitcoin&blocks=image,identity,price,delta,sparkline&finish=vinyl&format=webp&size=512" \
-  -o btc-sticker.webp
+# Download a 6-sticker 512x512 WebP meme pack ZIP for Pudgy Penguins (live floor + artwork)
+curl -sS "http://localhost:3001/api/v1/stickers/meme-pack/pudgy-penguins?download=zip&format=webp&size=512" \
+  -o pudgy-meme-pack.zip
 
-# Composable Coin x NFT mashup (512x512 transparent PNG)
-curl -sS "http://localhost:3001/api/v1/stickers/quick?coin=ethereum&nft=pudgy-penguins&shape=speech-bubble&finish=holo&palette=obsidian-gold&caption=GM&format=png" \
-  -o eth-pudgy.png
+# Or fetch the 6 composable StickerSpec JSON objects to customize before rendering
+curl -sS "http://localhost:3001/api/v1/stickers/meme-pack/milady-maker" | jq '.count'
 ```
 
-#### 2. Full Composable Render (`POST`)
+#### 2. Quick Composable URL (`GET`)
+
+```bash
+# Freeform NFT meme sticker with Laser Eyes & live floor (512x512 transparent WebP)
+curl -sS "http://localhost:3001/api/v1/stickers/quick?nft=pudgy-penguins&doodle=laser-eyes&caption=SWEEP%20IT!&shape=freeform&palette=candy-pop&finish=vinyl&format=webp&size=512" \
+  -o pudgy-laser.webp
+
+# Coin x NFT mashup on a holographic puffy cloud (512x512 transparent PNG)
+curl -sS "http://localhost:3001/api/v1/stickers/quick?coin=ethereum&nft=bored-ape-yacht-club&shape=cloud-puff&finish=holo&palette=butter-mint&caption=GM!&format=png" \
+  -o eth-bayc.png
+```
+
+#### 3. Full Freeform Composable Render (`POST`)
 
 ```bash
 curl -sS -X POST "http://localhost:3001/api/v1/stickers/render" \
@@ -109,41 +122,43 @@ curl -sS -X POST "http://localhost:3001/api/v1/stickers/render" \
     "size": 512,
     "spec": {
       "version": 1,
-      "title": "Solana Floor Flex",
-      "shell": { "shape": "squircle", "palette": "gecko-mint", "finish": "gloss", "borderWidth": 14 },
+      "title": "Pudgy Laser Flex",
+      "layout": "freeform",
+      "shell": { "shape": "freeform", "palette": "candy-pop", "finish": "vinyl", "borderWidth": 14 },
       "sources": [
-        { "sourceId": "coin:solana", "kind": "coin", "id": "solana", "vsCurrency": "usd" },
-        { "sourceId": "nft:mad-lads", "kind": "nft", "id": "mad-lads" }
+        { "sourceId": "nft:pudgy-penguins", "kind": "nft", "id": "pudgy-penguins" }
       ],
       "layers": [
-        { "id": "img-1", "type": "asset-image", "visible": true, "sourceId": "coin:solana", "mask": "circle", "size": 60 },
-        { "id": "img-2", "type": "asset-image", "visible": true, "sourceId": "nft:mad-lads", "mask": "squircle", "size": 60 },
-        { "id": "price-1", "type": "price", "visible": true, "sourceId": "coin:solana", "size": "lg", "splitDecimals": true },
-        { "id": "delta-1", "type": "delta", "visible": true, "sourceId": "coin:solana", "timeframe": "24h" },
-        { "id": "stats-1", "type": "stats", "visible": true, "sourceId": "nft:mad-lads", "metrics": ["volume_24h", "holders"] },
-        { "id": "stamp-1", "type": "stamp", "visible": true, "text": "LIVE", "tone": "emerald", "rotation": -7, "placement": "top-right" }
+        { "id": "cap-1", "type": "caption", "visible": true, "text": "LFG!!", "font": "bubbly", "size": 42, "color": "#FF2A55", "x": 256, "y": 90, "rotation": -5 },
+        { "id": "img-1", "type": "asset-image", "visible": true, "sourceId": "nft:pudgy-penguins", "mask": "squircle", "size": 162, "x": 256, "y": 236, "rotation": -3 },
+        { "id": "prop-1", "type": "doodle", "visible": true, "kind": "laser-eyes", "size": 142, "x": 266, "y": 218, "rotation": -3 },
+        { "id": "price-1", "type": "price", "visible": true, "sourceId": "nft:pudgy-penguins", "currencyMode": "native", "size": "md", "label": "FLOOR", "x": 256, "y": 382, "rotation": 2 },
+        { "id": "delta-1", "type": "delta", "visible": true, "sourceId": "nft:pudgy-penguins", "timeframe": "24h", "x": 374, "y": 324, "rotation": 8 }
       ]
     }
   }' \
-  -o solana-flex.webp
+  -o pudgy-laser.webp
 ```
 
-#### 3. Fluent TypeScript Composable Builder
+#### 4. Fluent TypeScript Builder & Meme Pack Helper
 
 ```ts
-import { createSticker } from './src/shared/sticker';
+import { createSticker, generateNftMemePack } from './src/shared/sticker';
 
-const spec = createSticker({ title: 'BTC × Pudgy Flex' })
-  .useCoin('bitcoin', { vsCurrency: 'usd' })
-  .useNft('pudgy-penguins')
-  .shell({ shape: 'die-cut-card', palette: 'paper-ink', finish: 'vinyl', borderWidth: 14 })
-  .addAssetImage({ sourceId: 'coin:bitcoin', mask: 'circle', size: 62 })
-  .addAssetImage({ sourceId: 'nft:pudgy-penguins', mask: 'squircle', size: 62 })
-  .addPrice({ sourceId: 'coin:bitcoin', splitDecimals: true, size: 'lg' })
-  .addDelta({ sourceId: 'coin:bitcoin', timeframe: '24h' })
-  .addSparkline({ sourceId: 'coin:bitcoin', fillArea: true, showDot: true })
-  .addStamp({ text: 'LIVE', tone: 'emerald', rotation: -6 })
+// Build a custom freeform die-cut NFT meme sticker
+const customMeme = createSticker({ title: 'Mad Lads Sweep', layout: 'freeform' })
+  .useNft('mad-lads')
+  .useCoin('solana', { vsCurrency: 'usd' })
+  .shell({ shape: 'freeform', palette: 'candy-pop', finish: 'vinyl', borderWidth: 14 })
+  .addCaption({ text: 'SWEEP IT!', font: 'bubbly', size: 38, color: '#FFD43B', x: 256, y: 92 })
+  .addAssetImage({ sourceId: 'nft:mad-lads', mask: 'squircle', size: 158, x: 252, y: 236 })
+  .addDoodle({ kind: 'shades', size: 112, x: 252, y: 214 })
+  .addDoodle({ kind: 'money-wings', size: 84, x: 376, y: 162, rotation: 12 })
+  .addPrice({ sourceId: 'nft:mad-lads', currencyMode: 'native', label: 'FLOOR', x: 256, y: 382 })
   .build();
+
+// Or generate a full 6-sticker reaction pack for any NFT collection
+const sixPack = generateNftMemePack('pudgy-penguins', 'Pudgy Penguins');
 ```
 
 ---
@@ -154,15 +169,20 @@ const spec = createSticker({ title: 'BTC × Pudgy Flex' })
 | --------------- | ------------------ | ------------------------------- | ----------- |
 | **Telegram**    | WebP (`.webp`)     | `512 × 512`                     | Transparent |
 | **WhatsApp**    | WebP (`.webp`)     | `512 × 512`                     | Transparent |
-| **Discord**     | PNG (`.png`)       | `512 × 512`                     | Transparent |
+| **Discord / X** | PNG (`.png`)       | `512 × 512` (1-click Copy PNG)  | Transparent |
 | **Web / Print** | SVG (`.svg`)       | Scalable vector (`512` viewBox) | Transparent |
 
-### Studio Shortcuts
+### Desk Shortcuts
 
+- **Drag** from the left Sticker Box onto the desk — Drop NFTs, coins, props, captions, or live data widgets anywhere
+- **Double-click** a caption or stamp on the sticker — Inline text editing
+- **Arrow keys** (`Shift + Arrow` for larger steps) — Nudge selected layer
+- `⌘D` / `Ctrl+D` — Duplicate selected layer
+- `Delete` / `Backspace` — Remove selected layer
 - `⌘Z` / `Ctrl+Z` — Undo
 - `⇧⌘Z` / `Ctrl+Shift+Z` — Redo
 - `⌘E` / `Ctrl+E` — Quick export `512×512` WebP
-- `Esc` — Close API modal
+- `Esc` — Deselect layer or close API modal
 
 ---
 
@@ -177,7 +197,7 @@ npm run test          # Run Vitest unit & API integration tests
 npm run verify        # Run format:check, typecheck, lint, and test
 ```
 
-To enforce formatting automatically before every local commit:
+To enforce Prettier formatting automatically before every local commit:
 
 ```bash
 git config core.hooksPath .githooks
@@ -188,7 +208,7 @@ git config core.hooksPath .githooks
 ## Security & Attribution
 
 - Your `COINGECKO_API_KEY` stays strictly server-side in `.env` (gitignored) and is never sent to the browser or returned in API responses.
-- Remote asset proxying (`/api/v1/assets/image`) enforces an HTTPS allowlist restricted to official CoinGecko CDN hosts (`coin-images.coingecko.com`, `assets.coingecko.com`, `www.coingecko.com`).
+- Remote asset proxying (`/api/v1/assets/image`) enforces an HTTPS allowlist restricted to official `*.coingecko.com` CDN hosts.
 - Market, coin, NFT, and onchain data is **Powered by [CoinGecko API](https://www.coingecko.com/en/api)**.
 
 ---
