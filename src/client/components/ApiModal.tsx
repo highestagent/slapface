@@ -27,10 +27,20 @@ function buildQuickUrl(spec: StickerSpec, format: ExportFormat): string {
   if (hasGlobal) params.set('global', 'true');
 
   const blockNames = spec.layers
-    .filter((l) => l.visible && l.type !== 'stamp')
+    .filter((l) => l.visible && l.type !== 'stamp' && l.type !== 'doodle')
     .map((l) => (l.type === 'asset-image' ? 'image' : l.type));
   if (blockNames.length > 0) {
     params.set('blocks', [...new Set(blockNames)].join(','));
+  }
+
+  const doodles = spec.layers
+    .filter(
+      (l): l is Extract<StickerSpec['layers'][number], { type: 'doodle' }> =>
+        l.visible && l.type === 'doodle',
+    )
+    .map((l) => l.kind);
+  if (doodles.length > 0) {
+    params.set('doodle', [...new Set(doodles)].join(','));
   }
 
   params.set('shape', spec.shell.shape);
@@ -56,7 +66,7 @@ function buildTypeScriptSnippet(spec: StickerSpec): string {
   const lines: string[] = [
     `import { createSticker } from './src/shared/sticker';`,
     ``,
-    `const spec = createSticker({ title: ${JSON.stringify(spec.title)} })`,
+    `const spec = createSticker({ title: ${JSON.stringify(spec.title)}, layout: ${JSON.stringify(spec.layout)} })`,
   ];
 
   for (const src of spec.sources) {
@@ -125,7 +135,12 @@ function buildTypeScriptSnippet(spec: StickerSpec): string {
         break;
       case 'stamp':
         lines.push(
-          `  .addStamp({ text: ${JSON.stringify(layer.text)}, tone: ${JSON.stringify(layer.tone)}, rotation: ${layer.rotation} })`,
+          `  .addStamp({ text: ${JSON.stringify(layer.text)}, tone: ${JSON.stringify(layer.tone)}, rotation: ${layer.rotation}${layer.x !== undefined ? `, x: ${Math.round(layer.x)}, y: ${Math.round(layer.y ?? 256)}` : ''} })`,
+        );
+        break;
+      case 'doodle':
+        lines.push(
+          `  .addDoodle({ kind: ${JSON.stringify(layer.kind)}, size: ${layer.size}, rotation: ${layer.rotation}${layer.x !== undefined ? `, x: ${Math.round(layer.x)}, y: ${Math.round(layer.y ?? 256)}` : ''} })`,
         );
         break;
     }

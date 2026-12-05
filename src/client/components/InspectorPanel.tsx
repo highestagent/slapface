@@ -22,6 +22,7 @@ const LAYER_LABELS: Record<StickerLayer['type'], string> = {
   'trending-strip': 'Trending Strip',
   caption: 'Custom Caption',
   stamp: 'Graphic Stamp',
+  doodle: 'Cute Charm',
 };
 
 const ALL_METRICS: Array<{ id: StatMetric; label: string }> = [

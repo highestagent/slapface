@@ -1,3 +1,4 @@
+export * from './doodles';
 export * from './schema';
 export * from './palettes';
 export * from './format';

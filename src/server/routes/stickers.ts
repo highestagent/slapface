@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import {
+  DOODLE_CATALOG,
   STARTER_RECIPES,
   STICKER_PALETTES,
   buildQuickStickerSpec,
@@ -31,6 +32,7 @@ export function createStickerRoutes(coingecko: CoinGeckoClient, imageProxy: Imag
       shapes: stickerShapeSchema.options,
       finishes: stickerFinishSchema.options,
       palettes: Object.values(STICKER_PALETTES),
+      doodles: DOODLE_CATALOG,
       statMetrics: statMetricSchema.options,
       layerTypes: [
         'asset-image',
@@ -42,6 +44,7 @@ export function createStickerRoutes(coingecko: CoinGeckoClient, imageProxy: Imag
         'trending-strip',
         'caption',
         'stamp',
+        'doodle',
       ],
     });
   });
@@ -79,6 +82,7 @@ export function createStickerRoutes(coingecko: CoinGeckoClient, imageProxy: Imag
       borderWidth: borderParam !== undefined ? Number(borderParam) : undefined,
       caption: c.req.query('caption') || undefined,
       stamp: c.req.query('stamp') || undefined,
+      doodle: c.req.query('doodle') || undefined,
       title: c.req.query('title') || undefined,
     });
 

@@ -1,4 +1,6 @@
+import type { DoodleKind } from './doodles';
 import {
+  doodleKindSchema,
   paletteIdSchema,
   shellConfigSchema,
   stickerFinishSchema,
@@ -8,19 +10,37 @@ import {
   type ShellConfig,
   type StatMetric,
   type StickerLayer,
+  type StickerLayout,
   type StickerSpec,
 } from './schema';
 
+interface FreeformPlacement {
+  x?: number;
+  y?: number;
+  scale?: number;
+  rotation?: number;
+}
+
 export class StickerBuilder {
   private title: string;
+  private layoutMode: StickerLayout;
   private shellConfig: ShellConfig;
   private sources: DataSourceSpec[] = [];
   private layers: StickerLayer[] = [];
   private counter = 1;
 
-  constructor(options?: { title?: string }) {
+  constructor(options?: { title?: string; layout?: StickerLayout }) {
     this.title = options?.title ?? 'Custom Sticker';
-    this.shellConfig = shellConfigSchema.parse({});
+    this.layoutMode = options?.layout ?? 'stack';
+    this.shellConfig = shellConfigSchema.parse({
+      shape: options?.layout === 'freeform' ? 'freeform' : 'die-cut-card',
+      palette: options?.layout === 'freeform' ? 'candy-pop' : 'paper-ink',
+    });
+  }
+
+  layout(mode: StickerLayout): this {
+    this.layoutMode = mode;
+    return this;
   }
 
   private nextId(prefix: string): string {
@@ -95,14 +115,15 @@ export class StickerBuilder {
     return this;
   }
 
-  addAssetImage(options: {
-    sourceId: string;
-    variant?: 'logo' | 'banner';
-    mask?: 'circle' | 'squircle' | 'rounded' | 'ring';
-    size?: number;
-    rotation?: number;
-    id?: string;
-  }): this {
+  addAssetImage(
+    options: FreeformPlacement & {
+      sourceId: string;
+      variant?: 'logo' | 'banner';
+      mask?: 'circle' | 'squircle' | 'rounded' | 'ring';
+      size?: number;
+      id?: string;
+    },
+  ): this {
     this.layers.push({
       id: options.id ?? this.nextId('img'),
       type: 'asset-image',
@@ -110,19 +131,24 @@ export class StickerBuilder {
       sourceId: options.sourceId,
       variant: options.variant ?? 'logo',
       mask: options.mask ?? 'circle',
-      size: options.size ?? 68,
+      size: options.size ?? 96,
+      x: options.x,
+      y: options.y,
+      scale: options.scale,
       rotation: options.rotation ?? 0,
     });
     return this;
   }
 
-  addIdentity(options: {
-    sourceId: string;
-    showSymbol?: boolean;
-    showRank?: boolean;
-    showChain?: boolean;
-    id?: string;
-  }): this {
+  addIdentity(
+    options: FreeformPlacement & {
+      sourceId: string;
+      showSymbol?: boolean;
+      showRank?: boolean;
+      showChain?: boolean;
+      id?: string;
+    },
+  ): this {
     this.layers.push({
       id: options.id ?? this.nextId('identity'),
       type: 'identity',
@@ -131,18 +157,24 @@ export class StickerBuilder {
       showSymbol: options.showSymbol ?? true,
       showRank: options.showRank ?? true,
       showChain: options.showChain ?? true,
+      x: options.x,
+      y: options.y,
+      scale: options.scale,
+      rotation: options.rotation ?? 0,
     });
     return this;
   }
 
-  addPrice(options: {
-    sourceId: string;
-    currencyMode?: 'usd' | 'native';
-    splitDecimals?: boolean;
-    size?: 'sm' | 'md' | 'lg';
-    label?: string;
-    id?: string;
-  }): this {
+  addPrice(
+    options: FreeformPlacement & {
+      sourceId: string;
+      currencyMode?: 'usd' | 'native';
+      splitDecimals?: boolean;
+      size?: 'sm' | 'md' | 'lg';
+      label?: string;
+      id?: string;
+    },
+  ): this {
     this.layers.push({
       id: options.id ?? this.nextId('price'),
       type: 'price',
@@ -152,16 +184,22 @@ export class StickerBuilder {
       splitDecimals: options.splitDecimals ?? true,
       size: options.size ?? 'lg',
       label: options.label,
+      x: options.x,
+      y: options.y,
+      scale: options.scale,
+      rotation: options.rotation ?? 0,
     });
     return this;
   }
 
-  addDelta(options: {
-    sourceId: string;
-    timeframe?: '24h' | '7d';
-    style?: 'pill' | 'inline';
-    id?: string;
-  }): this {
+  addDelta(
+    options: FreeformPlacement & {
+      sourceId: string;
+      timeframe?: '24h' | '7d';
+      style?: 'pill' | 'inline';
+      id?: string;
+    },
+  ): this {
     this.layers.push({
       id: options.id ?? this.nextId('delta'),
       type: 'delta',
@@ -169,18 +207,24 @@ export class StickerBuilder {
       sourceId: options.sourceId,
       timeframe: options.timeframe ?? '24h',
       style: options.style ?? 'pill',
+      x: options.x,
+      y: options.y,
+      scale: options.scale,
+      rotation: options.rotation ?? 0,
     });
     return this;
   }
 
-  addSparkline(options: {
-    sourceId: string;
-    fillArea?: boolean;
-    showDot?: boolean;
-    strokeWidth?: number;
-    height?: number;
-    id?: string;
-  }): this {
+  addSparkline(
+    options: FreeformPlacement & {
+      sourceId: string;
+      fillArea?: boolean;
+      showDot?: boolean;
+      strokeWidth?: number;
+      height?: number;
+      id?: string;
+    },
+  ): this {
     this.layers.push({
       id: options.id ?? this.nextId('spark'),
       type: 'sparkline',
@@ -188,65 +232,96 @@ export class StickerBuilder {
       sourceId: options.sourceId,
       fillArea: options.fillArea ?? true,
       showDot: options.showDot ?? true,
-      strokeWidth: options.strokeWidth ?? 3,
+      strokeWidth: options.strokeWidth ?? 3.5,
       height: options.height ?? 72,
+      x: options.x,
+      y: options.y,
+      scale: options.scale,
+      rotation: options.rotation ?? 0,
     });
     return this;
   }
 
-  addStats(options: { sourceId: string; metrics: StatMetric[]; id?: string }): this {
+  addStats(
+    options: FreeformPlacement & {
+      sourceId: string;
+      metrics: StatMetric[];
+      id?: string;
+    },
+  ): this {
     this.layers.push({
       id: options.id ?? this.nextId('stats'),
       type: 'stats',
       visible: true,
       sourceId: options.sourceId,
       metrics: options.metrics,
+      x: options.x,
+      y: options.y,
+      scale: options.scale,
+      rotation: options.rotation ?? 0,
     });
     return this;
   }
 
-  addTrendingStrip(options: { sourceId: string; maxItems?: number; id?: string }): this {
+  addTrendingStrip(
+    options: FreeformPlacement & {
+      sourceId: string;
+      maxItems?: number;
+      id?: string;
+    },
+  ): this {
     this.layers.push({
       id: options.id ?? this.nextId('trending'),
       type: 'trending-strip',
       visible: true,
       sourceId: options.sourceId,
       maxItems: options.maxItems ?? 3,
-    });
-    return this;
-  }
-
-  addCaption(options: {
-    text: string;
-    font?: 'display' | 'sans' | 'mono';
-    size?: number;
-    align?: 'left' | 'center' | 'right';
-    pill?: boolean;
-    rotation?: number;
-    id?: string;
-  }): this {
-    this.layers.push({
-      id: options.id ?? this.nextId('caption'),
-      type: 'caption',
-      visible: true,
-      text: options.text,
-      font: options.font ?? 'display',
-      size: options.size ?? 22,
-      align: options.align ?? 'left',
-      pill: options.pill ?? false,
+      x: options.x,
+      y: options.y,
+      scale: options.scale,
       rotation: options.rotation ?? 0,
     });
     return this;
   }
 
-  addStamp(options: {
-    text: string;
-    tone?: 'emerald' | 'ink' | 'coral' | 'amber' | 'violet';
-    rotation?: number;
-    variant?: 'solid' | 'outline';
-    placement?: 'top-right' | 'bottom-right' | 'inline';
-    id?: string;
-  }): this {
+  addCaption(
+    options: FreeformPlacement & {
+      text: string;
+      font?: 'bubbly' | 'display' | 'sans' | 'mono';
+      size?: number;
+      align?: 'left' | 'center' | 'right';
+      pill?: boolean;
+      color?: string;
+      id?: string;
+    },
+  ): this {
+    this.layers.push({
+      id: options.id ?? this.nextId('caption'),
+      type: 'caption',
+      visible: true,
+      text: options.text,
+      font: options.font ?? 'bubbly',
+      size: options.size ?? 30,
+      align: options.align ?? 'center',
+      pill: options.pill ?? false,
+      color: options.color,
+      x: options.x,
+      y: options.y,
+      scale: options.scale,
+      rotation: options.rotation ?? 0,
+    });
+    return this;
+  }
+
+  addStamp(
+    options: FreeformPlacement & {
+      text: string;
+      tone?: 'emerald' | 'ink' | 'coral' | 'amber' | 'violet' | 'berry' | 'sky';
+      variant?: 'solid' | 'outline';
+      placement?: 'top-right' | 'bottom-right' | 'inline';
+      id?: string;
+    },
+  ): this {
     this.layers.push({
       id: options.id ?? this.nextId('stamp'),
       type: 'stamp',
@@ -256,6 +331,32 @@ export class StickerBuilder {
       rotation: options.rotation ?? -8,
       variant: options.variant ?? 'solid',
       placement: options.placement ?? 'top-right',
+      x: options.x,
+      y: options.y,
+      scale: options.scale,
+    });
+    return this;
+  }
+
+  addDoodle(
+    options: FreeformPlacement & {
+      kind: DoodleKind;
+      size?: number;
+      color?: string;
+      id?: string;
+    },
+  ): this {
+    this.layers.push({
+      id: options.id ?? this.nextId('doodle'),
+      type: 'doodle',
+      visible: true,
+      kind: options.kind,
+      size: options.size ?? 82,
+      color: options.color,
+      x: options.x,
+      y: options.y,
+      scale: options.scale,
+      rotation: options.rotation ?? 0,
     });
     return this;
   }
@@ -263,6 +364,7 @@ export class StickerBuilder {
   build(): StickerSpec {
     return stickerSpecSchema.parse({
       version: 1,
+      layout: this.layoutMode,
       title: this.title,
       shell: this.shellConfig,
       sources: this.sources,
@@ -271,7 +373,10 @@ export class StickerBuilder {
   }
 }
 
-export function createSticker(options?: { title?: string }): StickerBuilder {
+export function createSticker(options?: {
+  title?: string;
+  layout?: StickerLayout;
+}): StickerBuilder {
   return new StickerBuilder(options);
 }
 
@@ -288,6 +393,7 @@ export interface QuickStickerQuery {
   borderWidth?: number;
   caption?: string;
   stamp?: string;
+  doodle?: string;
   title?: string;
 }
 
@@ -303,8 +409,10 @@ export function buildQuickStickerSpec(query: QuickStickerQuery): StickerSpec {
   const shapeParsed = stickerShapeSchema.safeParse(query.shape);
   const finishParsed = stickerFinishSchema.safeParse(query.finish);
   const paletteParsed = paletteIdSchema.safeParse(query.palette);
+  const isFreeform = shapeParsed.success && shapeParsed.data === 'freeform';
 
   const builder = createSticker({
+    layout: isFreeform ? 'freeform' : 'stack',
     title:
       query.title ??
       (coinId && query.nft
@@ -367,20 +475,32 @@ export function buildQuickStickerSpec(query: QuickStickerQuery): StickerSpec {
           builder.addAssetImage({
             sourceId: primarySourceId,
             mask: query.nft && !coinId ? 'squircle' : 'circle',
-            size: 68,
+            size: isFreeform ? 128 : 68,
+            x: isFreeform ? 210 : undefined,
+            y: isFreeform ? 198 : undefined,
+            rotation: isFreeform ? -6 : 0,
           });
           if (coinId && query.nft) {
             builder.addAssetImage({
               sourceId: `nft:${query.nft}`,
               mask: 'squircle',
-              size: 64,
+              size: isFreeform ? 112 : 64,
+              x: isFreeform ? 320 : undefined,
+              y: isFreeform ? 205 : undefined,
+              rotation: isFreeform ? 7 : 0,
             });
           }
         }
         break;
       case 'identity':
         if (primarySourceId) {
-          builder.addIdentity({ sourceId: primarySourceId, showRank: true, showSymbol: true });
+          builder.addIdentity({
+            sourceId: primarySourceId,
+            showRank: true,
+            showSymbol: true,
+            x: isFreeform ? 256 : undefined,
+            y: isFreeform ? 105 : undefined,
+          });
         }
         break;
       case 'price':
@@ -389,6 +509,9 @@ export function buildQuickStickerSpec(query: QuickStickerQuery): StickerSpec {
             sourceId: primarySourceId,
             currencyMode: query.nft && !coinId ? 'native' : 'usd',
             splitDecimals: true,
+            x: isFreeform ? 256 : undefined,
+            y: isFreeform ? 316 : undefined,
+            rotation: isFreeform ? -2 : 0,
           });
         }
         break;
@@ -399,17 +522,32 @@ export function buildQuickStickerSpec(query: QuickStickerQuery): StickerSpec {
             currencyMode: 'native',
             size: 'sm',
             label: 'NFT FLOOR',
+            x: isFreeform ? 256 : undefined,
+            y: isFreeform ? 382 : undefined,
           });
         }
         break;
       case 'delta':
         if (primarySourceId) {
-          builder.addDelta({ sourceId: primarySourceId, timeframe: '24h', style: 'pill' });
+          builder.addDelta({
+            sourceId: primarySourceId,
+            timeframe: '24h',
+            style: 'pill',
+            x: isFreeform ? 360 : undefined,
+            y: isFreeform ? 268 : undefined,
+            rotation: isFreeform ? 7 : 0,
+          });
         }
         break;
       case 'sparkline':
         if (coinId) {
-          builder.addSparkline({ sourceId: `coin:${coinId}`, fillArea: true, showDot: true });
+          builder.addSparkline({
+            sourceId: `coin:${coinId}`,
+            fillArea: true,
+            showDot: true,
+            x: isFreeform ? 256 : undefined,
+            y: isFreeform ? 390 : undefined,
+          });
         }
         break;
       case 'stats':
@@ -417,23 +555,34 @@ export function buildQuickStickerSpec(query: QuickStickerQuery): StickerSpec {
           builder.addStats({
             sourceId: 'global',
             metrics: ['fear_greed', 'market_cap', 'btc_dominance'],
+            x: isFreeform ? 256 : undefined,
+            y: isFreeform ? 320 : undefined,
           });
         } else if (query.nft) {
           builder.addStats({
             sourceId: `nft:${query.nft}`,
             metrics: ['volume_24h', 'holders'],
+            x: isFreeform ? 256 : undefined,
+            y: isFreeform ? 386 : undefined,
           });
         } else if (coinId) {
           builder.addStats({
             sourceId: `coin:${coinId}`,
             metrics: ['market_cap', 'volume_24h'],
+            x: isFreeform ? 256 : undefined,
+            y: isFreeform ? 386 : undefined,
           });
         }
         break;
       case 'trending':
       case 'trending-strip':
         if (query.trending) {
-          builder.addTrendingStrip({ sourceId: `trending:${query.trending}`, maxItems: 3 });
+          builder.addTrendingStrip({
+            sourceId: `trending:${query.trending}`,
+            maxItems: 3,
+            x: isFreeform ? 256 : undefined,
+            y: isFreeform ? 280 : undefined,
+          });
         }
         break;
       case 'caption':
@@ -444,9 +593,12 @@ export function buildQuickStickerSpec(query: QuickStickerQuery): StickerSpec {
               ? `TRENDING ${query.trending.toUpperCase()}`
               : query.global
                 ? 'MARKET PULSE'
-                : 'LIVE ON COINGECKO'),
-          font: 'display',
-          size: 20,
+                : 'GM CRYPTO!'),
+          font: isFreeform ? 'bubbly' : 'display',
+          size: isFreeform ? 32 : 20,
+          x: isFreeform ? 256 : undefined,
+          y: isFreeform ? 104 : undefined,
+          rotation: isFreeform ? -4 : 0,
         });
         break;
       default:
@@ -457,9 +609,31 @@ export function buildQuickStickerSpec(query: QuickStickerQuery): StickerSpec {
   if (query.caption && !requestedBlocks.includes('caption')) {
     builder.addCaption({
       text: query.caption,
-      font: 'display',
-      size: 20,
-      pill: true,
+      font: isFreeform ? 'bubbly' : 'display',
+      size: isFreeform ? 32 : 20,
+      pill: !isFreeform,
+      x: isFreeform ? 256 : undefined,
+      y: isFreeform ? 100 : undefined,
+      rotation: isFreeform ? -4 : 0,
+    });
+  }
+
+  if (query.doodle) {
+    const doodles = query.doodle
+      .split(',')
+      .map((d) => d.trim().toLowerCase())
+      .filter(Boolean);
+    doodles.slice(0, 3).forEach((rawKind, idx) => {
+      const parsed = doodleKindSchema.safeParse(rawKind);
+      if (parsed.success) {
+        builder.addDoodle({
+          kind: parsed.data,
+          size: 78,
+          x: idx === 0 ? 378 : idx === 1 ? 132 : 368,
+          y: idx === 0 ? 122 : idx === 1 ? 130 : 370,
+          rotation: idx % 2 === 0 ? 12 : -12,
+        });
+      }
     });
   }
 
@@ -469,6 +643,8 @@ export function buildQuickStickerSpec(query: QuickStickerQuery): StickerSpec {
       tone: 'emerald',
       rotation: -7,
       placement: 'top-right',
+      x: isFreeform ? 376 : undefined,
+      y: isFreeform ? 128 : undefined,
     });
   }
 

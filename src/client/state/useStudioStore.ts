@@ -64,6 +64,7 @@ export function createDefaultLayer(
         showSymbol: true,
         showRank: true,
         showChain: true,
+        rotation: 0,
       };
     case 'price':
       return {
@@ -74,6 +75,7 @@ export function createDefaultLayer(
         currencyMode: fallbackSourceId.startsWith('nft:') ? 'native' : 'usd',
         splitDecimals: true,
         size: 'lg',
+        rotation: 0,
       };
     case 'delta':
       return {
@@ -83,6 +85,7 @@ export function createDefaultLayer(
         sourceId: fallbackSourceId,
         timeframe: '24h',
         style: 'pill',
+        rotation: 0,
       };
     case 'sparkline':
       return {
@@ -92,8 +95,9 @@ export function createDefaultLayer(
         sourceId: fallbackSourceId,
         fillArea: true,
         showDot: true,
-        strokeWidth: 3,
+        strokeWidth: 3.5,
         height: 72,
+        rotation: 0,
       };
     case 'stats':
       return {
@@ -106,6 +110,7 @@ export function createDefaultLayer(
           : fallbackSourceId === 'global'
             ? ['fear_greed', 'market_cap', 'btc_dominance']
             : ['market_cap', 'volume_24h'],
+        rotation: 0,
       };
     case 'trending-strip':
       return {
@@ -114,6 +119,7 @@ export function createDefaultLayer(
         visible: true,
         sourceId: fallbackSourceId,
         maxItems: 3,
+        rotation: 0,
       };
     case 'caption':
       return {
@@ -121,11 +127,11 @@ export function createDefaultLayer(
         type: 'caption',
         visible: true,
         text: 'BULLISH VIBES',
-        font: 'display',
-        size: 20,
-        align: 'left',
-        pill: true,
-        rotation: 0,
+        font: 'bubbly',
+        size: 30,
+        align: 'center',
+        pill: false,
+        rotation: -4,
       };
     case 'stamp':
       return {
@@ -137,6 +143,15 @@ export function createDefaultLayer(
         rotation: -7,
         variant: 'solid',
         placement: 'top-right',
+      };
+    case 'doodle':
+      return {
+        id,
+        type: 'doodle',
+        visible: true,
+        kind: 'sparkles',
+        size: 82,
+        rotation: 8,
       };
   }
 }

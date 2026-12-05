@@ -1,17 +1,27 @@
 import { z } from 'zod';
+import { DOODLE_KINDS } from './doodles';
 
 export const stickerShapeSchema = z.enum([
+  'freeform',
+  'cloud-puff',
+  'scalloped-seal',
+  'starburst',
+  'heart',
+  'speech-bubble',
   'die-cut-card',
   'squircle',
   'circle-seal',
   'pill',
   'ticket-stub',
-  'speech-bubble',
 ]);
 
 export const stickerFinishSchema = z.enum(['vinyl', 'gloss', 'holo', 'matte', 'outline']);
 
 export const paletteIdSchema = z.enum([
+  'candy-pop',
+  'butter-mint',
+  'bubblegum',
+  'sky-bounce',
   'paper-ink',
   'gecko-mint',
   'obsidian-gold',
@@ -20,7 +30,11 @@ export const paletteIdSchema = z.enum([
   'cyber-lime',
 ]);
 
+export const stickerLayoutSchema = z.enum(['freeform', 'stack']);
+
 export const exportFormatSchema = z.enum(['svg', 'png', 'webp']);
+
+export const doodleKindSchema = z.enum(DOODLE_KINDS);
 
 export const statMetricSchema = z.enum([
   'market_cap',
@@ -76,6 +90,14 @@ export const dataSourceSpecSchema = z.discriminatedUnion('kind', [
 const baseLayerFields = {
   id: z.string().min(1).max(64),
   visible: z.boolean().default(true),
+  /** Freeform canvas center X (0..512). Optional for backward-compatible stack mode. */
+  x: z.number().min(24).max(488).optional(),
+  /** Freeform canvas center Y (0..512). Optional for backward-compatible stack mode. */
+  y: z.number().min(24).max(488).optional(),
+  /** Uniform scale multiplier for freeform direct manipulation. */
+  scale: z.number().min(0.35).max(2.4).optional(),
+  /** Rotation in degrees for freeform manipulation. */
+  rotation: z.number().min(-180).max(180).default(0),
 };
 
 export const assetImageLayerSchema = z.object({
@@ -84,8 +106,7 @@ export const assetImageLayerSchema = z.object({
   sourceId: z.string().min(1),
   variant: z.enum(['logo', 'banner']).default('logo'),
   mask: z.enum(['circle', 'squircle', 'rounded', 'ring']).default('circle'),
-  size: z.number().min(32).max(180).default(68),
-  rotation: z.number().min(-35).max(35).default(0),
+  size: z.number().min(32).max(200).default(96),
 });
 
 export const identityLayerSchema = z.object({
@@ -121,7 +142,7 @@ export const sparklineLayerSchema = z.object({
   sourceId: z.string().min(1),
   fillArea: z.boolean().default(true),
   showDot: z.boolean().default(true),
-  strokeWidth: z.number().min(1.5).max(5).default(3),
+  strokeWidth: z.number().min(1.5).max(6).default(3.5),
   height: z.number().min(40).max(120).default(72),
 });
 
@@ -143,21 +164,35 @@ export const captionLayerSchema = z.object({
   ...baseLayerFields,
   type: z.literal('caption'),
   text: z.string().min(1).max(60),
-  font: z.enum(['display', 'sans', 'mono']).default('display'),
-  size: z.number().min(12).max(42).default(22),
-  align: z.enum(['left', 'center', 'right']).default('left'),
+  font: z.enum(['bubbly', 'display', 'sans', 'mono']).default('bubbly'),
+  size: z.number().min(12).max(52).default(30),
+  align: z.enum(['left', 'center', 'right']).default('center'),
   pill: z.boolean().default(false),
-  rotation: z.number().min(-18).max(18).default(0),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional(),
 });
 
 export const stampLayerSchema = z.object({
   ...baseLayerFields,
   type: z.literal('stamp'),
   text: z.string().min(1).max(24),
-  tone: z.enum(['emerald', 'ink', 'coral', 'amber', 'violet']).default('emerald'),
-  rotation: z.number().min(-25).max(25).default(-8),
+  tone: z.enum(['emerald', 'ink', 'coral', 'amber', 'violet', 'berry', 'sky']).default('emerald'),
+  rotation: z.number().min(-180).max(180).default(-8),
   variant: z.enum(['solid', 'outline']).default('solid'),
   placement: z.enum(['top-right', 'bottom-right', 'inline']).default('top-right'),
+});
+
+export const doodleLayerSchema = z.object({
+  ...baseLayerFields,
+  type: z.literal('doodle'),
+  kind: doodleKindSchema.default('sparkles'),
+  size: z.number().min(32).max(180).default(82),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional(),
 });
 
 export const stickerLayerSchema = z.discriminatedUnion('type', [
@@ -170,11 +205,12 @@ export const stickerLayerSchema = z.discriminatedUnion('type', [
   trendingStripLayerSchema,
   captionLayerSchema,
   stampLayerSchema,
+  doodleLayerSchema,
 ]);
 
 export const shellConfigSchema = z.object({
-  shape: stickerShapeSchema.default('die-cut-card'),
-  palette: paletteIdSchema.default('paper-ink'),
+  shape: stickerShapeSchema.default('freeform'),
+  palette: paletteIdSchema.default('candy-pop'),
   finish: stickerFinishSchema.default('vinyl'),
   borderWidth: z.number().min(0).max(22).default(14),
   accentOverride: z
@@ -190,10 +226,11 @@ export const shellConfigSchema = z.object({
 
 export const stickerSpecSchema = z.object({
   version: z.literal(1).default(1),
+  layout: stickerLayoutSchema.default('stack'),
   title: z.string().min(1).max(80).default('Untitled Sticker'),
   shell: shellConfigSchema.default({}),
   sources: z.array(dataSourceSpecSchema).max(6).default([]),
-  layers: z.array(stickerLayerSchema).min(1).max(12),
+  layers: z.array(stickerLayerSchema).min(1).max(16),
 });
 
 export const renderRequestSchema = z.object({
@@ -218,6 +255,7 @@ export const packExportRequestSchema = z.object({
 export type StickerShape = z.infer<typeof stickerShapeSchema>;
 export type StickerFinish = z.infer<typeof stickerFinishSchema>;
 export type PaletteId = z.infer<typeof paletteIdSchema>;
+export type StickerLayout = z.infer<typeof stickerLayoutSchema>;
 export type ExportFormat = z.infer<typeof exportFormatSchema>;
 export type StatMetric = z.infer<typeof statMetricSchema>;
 export type DataSourceSpec = z.infer<typeof dataSourceSpecSchema>;

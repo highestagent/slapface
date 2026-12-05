@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DOODLE_KINDS,
   STARTER_RECIPES,
   buildQuickStickerSpec,
   createSticker,
   escapeXml,
   formatCompactCurrency,
   formatSplitPrice,
+  getFreeformLayerBox,
   renderStickerSvg,
   stickerSpecSchema,
   type ResolvedSourceMap,
@@ -219,10 +221,10 @@ describe('SVG sticker renderer', () => {
 
     const guidedSvg = renderStickerSvg(spec, MOCK_SOURCES, { includeGuides: true });
     expect(guidedSvg).toContain('SAFE 512×512');
-    expect(guidedSvg).toContain('DIE-CUT BLEED');
+    expect(guidedSvg).toContain('DIE-CUT SAFE');
   });
 
-  it('renders Fear & Greed Index and NFT floor values accurately', () => {
+  it('renders Fear & Greed Index, NFT floor, and freeform organic die-cut doodles', () => {
     const pulseRecipe = STARTER_RECIPES.find((r) => r.id === 'market-pulse')!;
     const pulseSvg = renderStickerSvg(pulseRecipe.spec, MOCK_SOURCES);
     expect(pulseSvg).toContain('72/100');
@@ -230,10 +232,27 @@ describe('SVG sticker renderer', () => {
 
     const nftRecipe = STARTER_RECIPES.find((r) => r.id === 'nft-floor-flex')!;
     const nftSvg = renderStickerSvg(nftRecipe.spec, MOCK_SOURCES);
-    expect(nftSvg).toContain('Pudgy Penguins');
+    expect(nftSvg).toContain('SO CUTE!');
     expect(nftSvg).toContain('11');
     expect(nftSvg).toContain('.45');
     expect(nftSvg).toContain('ETH');
-    expect(nftSvg).toContain('5.2K');
+
+    const freeformSpec = createSticker({ title: 'Freeform Doodle Cluster', layout: 'freeform' })
+      .useCoin('bitcoin')
+      .shell({ shape: 'freeform', finish: 'vinyl', palette: 'candy-pop' })
+      .addAssetImage({ sourceId: 'coin:bitcoin', x: 220, y: 210, size: 120 })
+      .addDoodle({ kind: 'gecko', x: 340, y: 180, size: 84, rotation: 10 })
+      .addCaption({ text: 'GM!', x: 256, y: 340, font: 'bubbly' })
+      .build();
+
+    const freeformSvg = renderStickerSvg(freeformSpec, MOCK_SOURCES);
+    expect(freeformSvg).toContain('filter="url(#freeform-diecut)"');
+    expect(freeformSvg).toContain('data-layer-id=');
+    expect(DOODLE_KINDS.length).toBeGreaterThanOrEqual(12);
+
+    const box = getFreeformLayerBox(freeformSpec.layers[0]!, MOCK_SOURCES);
+    expect(box.x).toBe(220);
+    expect(box.y).toBe(210);
+    expect(box.width).toBe(120);
   });
 });

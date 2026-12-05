@@ -200,9 +200,9 @@ describe('rasterizer and pack exporter', () => {
     const unpacked = unzipSync(new Uint8Array(zipBuf));
     const names = Object.keys(unpacked).sort();
     expect(names).toEqual([
-      '01-bitcoin-live-vinyl.png',
-      '01-bitcoin-live-vinyl.svg',
-      '01-bitcoin-live-vinyl.webp',
+      '01-bitcoin-moon-pack.png',
+      '01-bitcoin-moon-pack.svg',
+      '01-bitcoin-moon-pack.webp',
       'pack.json',
     ]);
   });

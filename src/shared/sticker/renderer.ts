@@ -1,3 +1,4 @@
+import { renderDoodleInnerSvg } from './doodles';
 import {
   escapeXml,
   formatCompactCurrency,
@@ -26,6 +27,16 @@ export interface RenderStickerOptions {
   imageProxyPrefix?: string;
 }
 
+export interface LayerBounds {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  scale: number;
+  rotation: number;
+}
+
 interface ShellGeometry {
   pathD: string;
   innerX: number;
@@ -38,11 +49,14 @@ interface ShellGeometry {
   attributionY: number;
   isTicket?: boolean;
   isCircle?: boolean;
+  isFreeform?: boolean;
 }
 
-const FONT_SANS = "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif";
-const FONT_DISPLAY = "'Space Grotesk', 'Plus Jakarta Sans', sans-serif";
+const FONT_BUBBLY = "'Fredoka', 'Nunito', 'Plus Jakarta Sans', sans-serif";
+const FONT_SANS = "'Nunito', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif";
+const FONT_DISPLAY = "'Space Grotesk', 'Fredoka', sans-serif";
 const FONT_MONO = "'JetBrains Mono', ui-monospace, SFMono-Regular, monospace";
+const INK_STROKE = '#23202A';
 
 function roundedRectPath(x: number, y: number, w: number, h: number, r: number): string {
   const cr = Math.min(r, w / 2, h / 2);
@@ -60,8 +74,123 @@ function roundedRectPath(x: number, y: number, w: number, h: number, r: number):
   ].join(' ');
 }
 
+function buildScallopedPath(cx: number, cy: number, radius: number, bumps = 14): string {
+  const pts: string[] = [];
+  const steps = bumps * 6;
+  for (let i = 0; i <= steps; i += 1) {
+    const theta = (i / steps) * Math.PI * 2;
+    const wave = Math.sin(theta * bumps) * 9.5;
+    const r = radius + wave;
+    const px = cx + Math.cos(theta) * r;
+    const py = cy + Math.sin(theta) * r;
+    pts.push(`${i === 0 ? 'M' : 'L'} ${px.toFixed(1)} ${py.toFixed(1)}`);
+  }
+  return `${pts.join(' ')} Z`;
+}
+
+function buildStarburstPath(
+  cx: number,
+  cy: number,
+  outerR: number,
+  innerR: number,
+  spikes = 16,
+): string {
+  const pts: string[] = [];
+  const total = spikes * 2;
+  for (let i = 0; i < total; i += 1) {
+    const angle = (i * Math.PI) / spikes - Math.PI / 2;
+    const r = i % 2 === 0 ? outerR : innerR;
+    const px = cx + Math.cos(angle) * r;
+    const py = cy + Math.sin(angle) * r;
+    pts.push(`${i === 0 ? 'M' : 'L'} ${px.toFixed(1)} ${py.toFixed(1)}`);
+  }
+  return `${pts.join(' ')} Z`;
+}
+
+function buildCloudPuffPath(): string {
+  return [
+    'M 134 398',
+    'C 82 398 54 358 60 308',
+    'C 38 272 48 214 86 188',
+    'C 84 128 134 78 196 86',
+    'C 226 52 292 52 322 86',
+    'C 384 78 432 128 428 188',
+    'C 466 216 474 274 452 310',
+    'C 458 360 426 398 374 398',
+    'C 340 424 288 426 256 408',
+    'C 224 426 170 424 134 398',
+    'Z',
+  ].join(' ');
+}
+
+function buildHeartPath(): string {
+  return 'M 256 446 C 148 370 54 288 54 190 C 54 114 114 66 178 66 C 218 66 244 92 256 122 C 268 92 294 66 334 66 C 398 66 458 114 458 190 C 458 288 364 370 256 446 Z';
+}
+
 function getShellGeometry(shape: StickerShape): ShellGeometry {
   switch (shape) {
+    case 'freeform':
+      return {
+        pathD: roundedRectPath(44, 44, 424, 424, 48),
+        innerX: 56,
+        innerY: 56,
+        innerW: 400,
+        innerH: 400,
+        centerAlign: true,
+        stampTopRight: { x: 404, y: 100 },
+        stampBottomRight: { x: 404, y: 404 },
+        attributionY: 468,
+        isFreeform: true,
+      };
+    case 'cloud-puff':
+      return {
+        pathD: buildCloudPuffPath(),
+        innerX: 98,
+        innerY: 112,
+        innerW: 316,
+        innerH: 274,
+        centerAlign: true,
+        stampTopRight: { x: 396, y: 120 },
+        stampBottomRight: { x: 392, y: 372 },
+        attributionY: 402,
+      };
+    case 'scalloped-seal':
+      return {
+        pathD: buildScallopedPath(256, 256, 190, 14),
+        innerX: 106,
+        innerY: 106,
+        innerW: 300,
+        innerH: 294,
+        centerAlign: true,
+        stampTopRight: { x: 384, y: 122 },
+        stampBottomRight: { x: 384, y: 384 },
+        attributionY: 422,
+        isCircle: true,
+      };
+    case 'starburst':
+      return {
+        pathD: buildStarburstPath(256, 256, 206, 174, 16),
+        innerX: 110,
+        innerY: 110,
+        innerW: 292,
+        innerH: 286,
+        centerAlign: true,
+        stampTopRight: { x: 384, y: 126 },
+        stampBottomRight: { x: 384, y: 384 },
+        attributionY: 416,
+      };
+    case 'heart':
+      return {
+        pathD: buildHeartPath(),
+        innerX: 114,
+        innerY: 128,
+        innerW: 284,
+        innerH: 256,
+        centerAlign: true,
+        stampTopRight: { x: 378, y: 132 },
+        stampBottomRight: { x: 360, y: 350 },
+        attributionY: 398,
+      };
     case 'squircle':
       return {
         pathD: roundedRectPath(64, 64, 384, 384, 84),
@@ -146,7 +275,7 @@ function getShellGeometry(shape: StickerShape): ShellGeometry {
       const y = 56;
       const w = 404;
       const h = 348;
-      const r = 42;
+      const r = 46;
       const pathD = [
         `M ${x + r} ${y}`,
         `H ${x + w - r}`,
@@ -177,7 +306,7 @@ function getShellGeometry(shape: StickerShape): ShellGeometry {
     case 'die-cut-card':
     default:
       return {
-        pathD: roundedRectPath(54, 62, 404, 388, 42),
+        pathD: roundedRectPath(54, 62, 404, 388, 46),
         innerX: 86,
         innerY: 94,
         innerW: 340,
@@ -237,7 +366,7 @@ function getSourceIdentity(source: ResolvedSourceData | undefined): {
   chainOrType: string | null;
 } {
   if (!source) {
-    return { name: 'CoinGecko Asset', symbol: 'ASSET', rank: null, chainOrType: null };
+    return { name: 'CoinGecko', symbol: 'GECKO', rank: null, chainOrType: null };
   }
   switch (source.kind) {
     case 'coin':
@@ -266,14 +395,14 @@ function getSourceIdentity(source: ResolvedSourceData | undefined): {
         name: source.category === 'nfts' ? 'Trending NFTs' : 'Trending Coins',
         symbol: '24H',
         rank: null,
-        chainOrType: 'LIVE',
+        chainOrType: 'HOT',
       };
     case 'global':
       return {
         name: 'Global Crypto',
         symbol: 'ALL',
         rank: null,
-        chainOrType: 'MARKET',
+        chainOrType: 'PULSE',
       };
   }
 }
@@ -452,6 +581,7 @@ function renderAssetAvatar(
   clipId: string,
   palette: StickerPalette,
   accent: string,
+  chunky = false,
 ): { defs: string; svg: string } {
   const cx = x + size / 2;
   const cy = y + size / 2;
@@ -467,21 +597,23 @@ function renderAssetAvatar(
 
   const ringMarkup =
     mask === 'ring'
-      ? `<circle cx="${cx}" cy="${cy}" r="${size / 2 + 4}" fill="none" stroke="${accent}" stroke-width="2.5" stroke-dasharray="6 4" opacity="0.85" />`
+      ? `<circle cx="${cx}" cy="${cy}" r="${size / 2 + 6}" fill="none" stroke="${accent}" stroke-width="3.5" stroke-dasharray="8 6" stroke-linecap="round" />`
       : '';
 
   const imageMarkup = href
     ? `<image href="${escapeXml(href)}" x="${x}" y="${y}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clipId})" />`
-    : `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${rx}" fill="${accent}" opacity="0.16" />
-       <text x="${cx}" y="${cy + size * 0.11}" text-anchor="middle" font-family="${FONT_DISPLAY}" font-weight="700" font-size="${Math.round(size * 0.31)}" fill="${accent}">${escapeXml(fallbackLetters)}</text>`;
+    : `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${rx}" fill="${accent}" opacity="0.2" />
+       <text x="${cx}" y="${cy + size * 0.12}" text-anchor="middle" font-family="${FONT_BUBBLY}" font-weight="700" font-size="${Math.round(size * 0.31)}" fill="${accent}">${escapeXml(fallbackLetters)}</text>`;
 
-  const backingFill = href && palette.isDark ? '#F4F6FA' : palette.surfaceChip;
+  const backingFill = href ? '#FFFFFF' : palette.surfaceChip;
+  const strokeColor = chunky ? INK_STROKE : palette.borderHairline;
+  const strokeW = chunky ? 3.5 : 1.5;
 
   const svg = `<g${transform}>
     ${ringMarkup}
     <rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${rx}" fill="${backingFill}" />
     ${imageMarkup}
-    <rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${rx}" fill="none" stroke="${palette.borderHairline}" stroke-width="1.5" />
+    <rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${rx}" fill="none" stroke="${strokeColor}" stroke-width="${strokeW}" />
   </g>`;
 
   return { defs, svg };
@@ -503,8 +635,7 @@ function renderSparklineSvg(
   const cleanPrices =
     prices.length >= 2 ? prices : [100, 102, 101, 104, 103.5, 106, 105.2, 108, 107.4, 110];
 
-  // Downsample dense 168-point 7d sparklines cleanly to ~36 smooth points
-  const targetPoints = 36;
+  const targetPoints = 32;
   const sampled: number[] = [];
   if (cleanPrices.length > targetPoints) {
     const step = (cleanPrices.length - 1) / (targetPoints - 1);
@@ -519,7 +650,7 @@ function renderSparklineSvg(
   const min = Math.min(...sampled);
   const max = Math.max(...sampled);
   const span = max - min || 1;
-  const padY = 8;
+  const padY = 9;
   const plotH = Math.max(12, height - padY * 2);
 
   const coords = sampled.map((val, index) => {
@@ -536,13 +667,13 @@ function renderSparklineSvg(
   const areaD = `${lineD} L ${last.x} ${y + height} L ${first.x} ${y + height} Z`;
 
   const defs = `<linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0%" stop-color="${strokeColor}" stop-opacity="0.28" />
-    <stop offset="100%" stop-color="${strokeColor}" stop-opacity="0.01" />
+    <stop offset="0%" stop-color="${strokeColor}" stop-opacity="0.32" />
+    <stop offset="100%" stop-color="${strokeColor}" stop-opacity="0.02" />
   </linearGradient>`;
 
   const dotMarkup = showDot
-    ? `<circle cx="${last.x}" cy="${last.y}" r="6.5" fill="${strokeColor}" opacity="0.24" />
-       <circle cx="${last.x}" cy="${last.y}" r="3.8" fill="${surfaceColor}" stroke="${strokeColor}" stroke-width="2.4" />`
+    ? `<circle cx="${last.x}" cy="${last.y}" r="7.5" fill="${strokeColor}" opacity="0.28" />
+       <circle cx="${last.x}" cy="${last.y}" r="4.5" fill="${surfaceColor}" stroke="${strokeColor}" stroke-width="2.6" />`
     : '';
 
   const svg = `<g>
@@ -556,7 +687,7 @@ function renderSparklineSvg(
 
 function renderStampBadge(
   text: string,
-  tone: 'emerald' | 'ink' | 'coral' | 'amber' | 'violet',
+  tone: keyof typeof STAMP_TONES,
   variant: 'solid' | 'outline',
   rotation: number,
   cx: number,
@@ -565,17 +696,314 @@ function renderStampBadge(
 ): string {
   const paletteTone = STAMP_TONES[tone];
   const label = truncateText(text.toUpperCase(), 20);
-  const pillW = Math.max(58, label.length * 9.2 + 24);
-  const pillH = 28;
-  const rx = 14;
+  const pillW = Math.max(68, label.length * 10.2 + 28);
+  const pillH = 34;
+  const rx = 17;
   const fill = variant === 'solid' ? paletteTone.bg : surface;
-  const textFill = variant === 'solid' ? paletteTone.fg : paletteTone.border;
+  const textFill = variant === 'solid' ? paletteTone.fg : paletteTone.bg;
   const stroke = paletteTone.border;
 
   return `<g transform="translate(${cx} ${cy}) rotate(${rotation})">
-    <rect x="${-pillW / 2}" y="${-pillH / 2}" width="${pillW}" height="${pillH}" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="2" />
-    <text x="0" y="4.5" text-anchor="middle" font-family="${FONT_MONO}" font-weight="700" font-size="12" letter-spacing="0.08em" fill="${textFill}">${escapeXml(label)}</text>
+    <rect x="${-pillW / 2}" y="${-pillH / 2}" width="${pillW}" height="${pillH}" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="3" />
+    <text x="0" y="5" text-anchor="middle" font-family="${FONT_BUBBLY}" font-weight="700" font-size="14" letter-spacing="0.05em" fill="${textFill}">${escapeXml(label)}</text>
   </g>`;
+}
+
+/**
+ * Computes the canonical 512x512 bounding box for any layer in freeform mode,
+ * enabling interactive drag, resize, and rotate overlays in the Studio.
+ */
+export function getFreeformLayerBox(
+  layer: StickerLayer,
+  resolvedSources: ResolvedSourceMap,
+): LayerBounds {
+  const x = layer.x ?? 256;
+  const y = layer.y ?? 256;
+  const scale = layer.scale ?? 1;
+  const rotation = layer.rotation ?? 0;
+
+  let width = 160;
+  let height = 64;
+
+  switch (layer.type) {
+    case 'asset-image':
+      width = layer.variant === 'banner' ? 280 : layer.size;
+      height = layer.variant === 'banner' ? 84 : layer.size;
+      break;
+    case 'identity': {
+      const idMeta = getSourceIdentity(resolvedSources[layer.sourceId]);
+      width = Math.min(310, Math.max(152, idMeta.name.length * 12 + 76));
+      height = 52;
+      break;
+    }
+    case 'price': {
+      const priceData = getSourcePrice(resolvedSources[layer.sourceId], layer.currencyMode);
+      const split = formatSplitPrice(priceData.value, priceData.currency, priceData.isNativeCrypto);
+      const fullStr = `${split.whole}${split.fraction}${split.suffix}`;
+      const fs = layer.size === 'lg' ? 34 : layer.size === 'md' ? 26 : 20;
+      width = Math.min(340, Math.max(128, fullStr.length * (fs * 0.62) + 46));
+      height =
+        (layer.size === 'lg' ? 66 : layer.size === 'md' ? 54 : 44) +
+        (layer.label || priceData.defaultLabel ? 14 : 0);
+      break;
+    }
+    case 'delta':
+      width = 128;
+      height = 40;
+      break;
+    case 'sparkline':
+      width = 276;
+      height = layer.height + 24;
+      break;
+    case 'stats':
+      width = Math.min(340, layer.metrics.length * 112 + (layer.metrics.length - 1) * 8);
+      height = 64;
+      break;
+    case 'trending-strip':
+      width = 304;
+      height = layer.maxItems * 46 + 14;
+      break;
+    case 'caption': {
+      const textVal = truncateText(layer.text, 44);
+      width = Math.min(370, Math.max(96, textVal.length * (layer.size * 0.62) + 34));
+      height = layer.size + (layer.pill ? 24 : 18);
+      break;
+    }
+    case 'stamp': {
+      const label = truncateText(layer.text.toUpperCase(), 20);
+      width = Math.max(72, label.length * 10.2 + 30);
+      height = 38;
+      break;
+    }
+    case 'doodle':
+      width = layer.size;
+      height = layer.size;
+      break;
+  }
+
+  return { id: layer.id, x, y, width, height, scale, rotation };
+}
+
+function renderFreeformLayer(
+  layer: StickerLayer,
+  resolvedSources: ResolvedSourceMap,
+  palette: StickerPalette,
+  clipCounterRef: { n: number },
+  defs: string[],
+  proxyPrefix?: string,
+): string {
+  const box = getFreeformLayerBox(layer, resolvedSources);
+  const w = box.width;
+  const h = box.height;
+  const halfW = w / 2;
+  const halfH = h / 2;
+
+  let inner = '';
+
+  switch (layer.type) {
+    case 'asset-image': {
+      const src = resolvedSources[layer.sourceId];
+      const meta = getSourceImage(src, layer.variant);
+      const href = resolveImageHref(meta.url, proxyPrefix);
+      const clipId = `ff-clip-${clipCounterRef.n++}`;
+
+      if (layer.variant === 'banner') {
+        defs.push(
+          `<clipPath id="${clipId}"><rect x="${-halfW}" y="${-halfH}" width="${w}" height="${h}" rx="20" /></clipPath>`,
+        );
+        inner = `<rect x="${-halfW}" y="${-halfH}" width="${w}" height="${h}" rx="20" fill="${palette.surfaceElevated}" />
+          ${href ? `<image href="${escapeXml(href)}" x="${-halfW}" y="${-halfH}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clipId})" />` : ''}
+          <rect x="${-halfW}" y="${-halfH}" width="${w}" height="${h}" rx="20" fill="none" stroke="${INK_STROKE}" stroke-width="3.4" />`;
+      } else {
+        const avatar = renderAssetAvatar(
+          -layer.size / 2,
+          -layer.size / 2,
+          layer.size,
+          layer.mask,
+          href,
+          meta.fallbackLetters,
+          0,
+          clipId,
+          palette,
+          palette.accent,
+          true,
+        );
+        defs.push(avatar.defs);
+        inner = avatar.svg;
+      }
+      break;
+    }
+
+    case 'identity': {
+      const meta = getSourceIdentity(resolvedSources[layer.sourceId]);
+      const badgeParts = [
+        layer.showSymbol ? meta.symbol : null,
+        layer.showRank && meta.rank ? `#${meta.rank}` : null,
+        layer.showChain && meta.chainOrType ? meta.chainOrType : null,
+      ].filter(Boolean);
+      const subText = badgeParts.join(' · ');
+      inner = `<rect x="${-halfW}" y="${-halfH}" width="${w}" height="${h}" rx="${h / 2}" fill="${palette.surface}" stroke="${INK_STROKE}" stroke-width="3.2" />
+        <text x="0" y="${subText ? -2 : 6}" text-anchor="middle" font-family="${FONT_BUBBLY}" font-weight="700" font-size="19" fill="${palette.inkPrimary}">${escapeXml(truncateText(meta.name, 18))}</text>
+        ${subText ? `<text x="0" y="15" text-anchor="middle" font-family="${FONT_MONO}" font-weight="700" font-size="10.5" letter-spacing="0.06em" fill="${palette.accent}">${escapeXml(truncateText(subText, 22))}</text>` : ''}`;
+      break;
+    }
+
+    case 'price': {
+      const priceData = getSourcePrice(resolvedSources[layer.sourceId], layer.currencyMode);
+      const split = formatSplitPrice(priceData.value, priceData.currency, priceData.isNativeCrypto);
+      const labelText = layer.label ?? priceData.defaultLabel;
+      const fs = layer.size === 'lg' ? 34 : layer.size === 'md' ? 26 : 20;
+      const textY = labelText ? fs * 0.42 + 4 : fs * 0.35;
+
+      inner = `<rect x="${-halfW}" y="${-halfH}" width="${w}" height="${h}" rx="${Math.min(26, h / 2)}" fill="${palette.surface}" stroke="${INK_STROKE}" stroke-width="3.4" />
+        ${labelText ? `<text x="0" y="${-halfH + 17}" text-anchor="middle" font-family="${FONT_BUBBLY}" font-weight="700" font-size="11" letter-spacing="0.08em" fill="${palette.accent}">${escapeXml(labelText.toUpperCase())}</text>` : ''}
+        <text x="0" y="${textY}" text-anchor="middle" font-family="${FONT_MONO}" font-weight="700" font-size="${fs}" letter-spacing="-0.03em" fill="${palette.inkPrimary}">${escapeXml(split.whole)}<tspan fill="${layer.splitDecimals ? palette.inkMuted : palette.inkPrimary}" font-size="${Math.round(fs * (layer.splitDecimals ? 0.72 : 1))}">${escapeXml(split.fraction)}</tspan>${split.suffix ? `<tspan fill="${palette.inkSecondary}" font-size="${Math.round(fs * 0.56)}">${escapeXml(split.suffix)}</tspan>` : ''}</text>`;
+      break;
+    }
+
+    case 'delta': {
+      const deltaVal = getSourceDelta(resolvedSources[layer.sourceId], layer.timeframe);
+      const isPos = (deltaVal ?? 0) >= 0;
+      const text = `${formatSignedPercent(deltaVal)} ${isPos ? '▲' : '▼'}`;
+      const bg = isPos ? '#22C55E' : '#FF5C77';
+      const fg = '#FFFFFF';
+      if (layer.style === 'inline') {
+        inner = `<text x="0" y="6" text-anchor="middle" font-family="${FONT_BUBBLY}" font-weight="700" font-size="22" stroke="${INK_STROKE}" stroke-width="5" paint-order="stroke" fill="${bg}">${escapeXml(text)}</text>`;
+      } else {
+        inner = `<rect x="${-halfW}" y="${-halfH}" width="${w}" height="${h}" rx="${h / 2}" fill="${bg}" stroke="${INK_STROKE}" stroke-width="3.2" />
+          <text x="0" y="5.5" text-anchor="middle" font-family="${FONT_MONO}" font-weight="700" font-size="14" fill="${fg}">${escapeXml(text)}</text>`;
+      }
+      break;
+    }
+
+    case 'sparkline': {
+      const src = resolvedSources[layer.sourceId];
+      const prices = src?.kind === 'coin' ? src.sparkline7d : [];
+      const trendUp =
+        prices.length >= 2
+          ? (prices[prices.length - 1] ?? 0) >= (prices[0] ?? 0)
+          : (getSourceDelta(src, '24h') ?? 0) >= 0;
+      const strokeColor = trendUp ? '#16B864' : '#FF5C77';
+      const gradId = `ff-spark-${clipCounterRef.n++}`;
+      const spark = renderSparklineSvg(
+        prices,
+        -halfW + 14,
+        -halfH + 10,
+        w - 28,
+        h - 20,
+        strokeColor,
+        layer.fillArea,
+        layer.showDot,
+        layer.strokeWidth,
+        gradId,
+        palette.surface,
+      );
+      defs.push(spark.defs);
+      inner = `<rect x="${-halfW}" y="${-halfH}" width="${w}" height="${h}" rx="22" fill="${palette.surface}" stroke="${INK_STROKE}" stroke-width="3.2" />
+        ${spark.svg}`;
+      break;
+    }
+
+    case 'stats': {
+      const src = resolvedSources[layer.sourceId];
+      const count = layer.metrics.length;
+      const gap = 8;
+      const cellW = (w - gap * (count - 1)) / count;
+      const cells = layer.metrics.map((metric, idx) => {
+        const cellX = -halfW + idx * (cellW + gap);
+        const resolved = resolveStatMetric(src, metric);
+        const valColor =
+          resolved.accent === 'positive'
+            ? palette.positive
+            : resolved.accent === 'negative'
+              ? palette.negative
+              : resolved.accent === 'accent'
+                ? palette.accent
+                : palette.inkPrimary;
+        return `<g>
+          <rect x="${cellX}" y="${-halfH}" width="${cellW}" height="${h}" rx="18" fill="${palette.surface}" stroke="${INK_STROKE}" stroke-width="3" />
+          <text x="${cellX + cellW / 2}" y="${-halfH + 22}" text-anchor="middle" font-family="${FONT_BUBBLY}" font-weight="700" font-size="10" letter-spacing="0.06em" fill="${palette.inkMuted}">${escapeXml(truncateText(resolved.label, 12))}</text>
+          <text x="${cellX + cellW / 2}" y="${-halfH + 45}" text-anchor="middle" font-family="${FONT_MONO}" font-weight="700" font-size="${count === 3 ? 13.5 : 15.5}" fill="${valColor}">${escapeXml(resolved.value)}</text>
+        </g>`;
+      });
+      inner = cells.join('');
+      break;
+    }
+
+    case 'trending-strip': {
+      const src = resolvedSources[layer.sourceId];
+      const items = src?.kind === 'trending' ? src.items.slice(0, layer.maxItems) : [];
+      const rows =
+        items.length === 0
+          ? `<text x="0" y="4" text-anchor="middle" font-family="${FONT_SANS}" font-weight="700" font-size="14" fill="${palette.inkMuted}">Loading trending…</text>`
+          : items
+              .map((item, idx) => {
+                const rowY = -halfH + 7 + idx * 44;
+                const isPos = (item.change24h ?? 0) >= 0;
+                const deltaColor = isPos ? palette.positive : palette.negative;
+                const href = resolveImageHref(item.imageUrl, proxyPrefix);
+                const itemClip = `ff-trend-${clipCounterRef.n++}`;
+                const avatar = renderAssetAvatar(
+                  -halfW + 12,
+                  rowY + 5,
+                  28,
+                  'circle',
+                  href,
+                  item.symbol.slice(0, 2).toUpperCase(),
+                  0,
+                  itemClip,
+                  palette,
+                  palette.accent,
+                  true,
+                );
+                defs.push(avatar.defs);
+                return `<g>
+                  <rect x="${-halfW + 4}" y="${rowY}" width="${w - 8}" height="38" rx="14" fill="${palette.surfaceElevated}" stroke="${INK_STROKE}" stroke-width="2.4" />
+                  ${avatar.svg}
+                  <text x="${-halfW + 48}" y="${rowY + 24}" font-family="${FONT_BUBBLY}" font-weight="700" font-size="15" fill="${palette.inkPrimary}">#${idx + 1} ${escapeXml(truncateText(item.name, 13))}</text>
+                  <text x="${halfW - 14}" y="${rowY + 17}" text-anchor="end" font-family="${FONT_MONO}" font-weight="700" font-size="11.5" fill="${palette.inkPrimary}">${escapeXml(truncateText(item.priceLabel, 11))}</text>
+                  <text x="${halfW - 14}" y="${rowY + 31}" text-anchor="end" font-family="${FONT_MONO}" font-weight="700" font-size="10.5" fill="${deltaColor}">${escapeXml(formatSignedPercent(item.change24h))}</text>
+                </g>`;
+              })
+              .join('');
+      inner = `<rect x="${-halfW}" y="${-halfH}" width="${w}" height="${h}" rx="22" fill="${palette.surface}" stroke="${INK_STROKE}" stroke-width="3.2" />${rows}`;
+      break;
+    }
+
+    case 'caption': {
+      const family =
+        layer.font === 'bubbly'
+          ? FONT_BUBBLY
+          : layer.font === 'display'
+            ? FONT_DISPLAY
+            : layer.font === 'mono'
+              ? FONT_MONO
+              : FONT_SANS;
+      const textVal = truncateText(layer.text, 44);
+      const fillCol = layer.color ?? palette.accent;
+      if (layer.pill) {
+        inner = `<rect x="${-halfW}" y="${-halfH}" width="${w}" height="${h}" rx="${h / 2}" fill="${fillCol}" stroke="${INK_STROKE}" stroke-width="3.4" />
+          <text x="0" y="${layer.size * 0.34}" text-anchor="middle" font-family="${family}" font-weight="700" font-size="${layer.size}" fill="#FFFFFF">${escapeXml(textVal)}</text>`;
+      } else {
+        // Bubbly chunky sticker lettering with crisp dark outer outline!
+        inner = `<text x="0" y="${layer.size * 0.34}" text-anchor="middle" font-family="${family}" font-weight="700" font-size="${layer.size}" stroke="${INK_STROKE}" stroke-width="7" stroke-linejoin="round" paint-order="stroke" fill="${fillCol}">${escapeXml(textVal)}</text>`;
+      }
+      break;
+    }
+
+    case 'stamp': {
+      inner = renderStampBadge(layer.text, layer.tone, layer.variant, 0, 0, 0, palette.surface);
+      break;
+    }
+
+    case 'doodle': {
+      const unitScale = layer.size / 100;
+      inner = `<g transform="scale(${unitScale.toFixed(3)})">${renderDoodleInnerSvg(layer.kind, layer.color)}</g>`;
+      break;
+    }
+  }
+
+  return `<g data-layer-id="${escapeXml(layer.id)}" transform="translate(${box.x.toFixed(1)} ${box.y.toFixed(1)}) rotate(${box.rotation.toFixed(1)}) scale(${box.scale.toFixed(3)})">${inner}</g>`;
 }
 
 type FlowBlock =
@@ -681,7 +1109,9 @@ function measureBlockHeight(block: FlowBlock): number {
         case 'caption':
           return l.pill ? l.size + 22 : l.size + 10;
         case 'stamp':
-          return 34;
+          return 36;
+        case 'doodle':
+          return l.size;
       }
     }
   }
@@ -704,33 +1134,49 @@ export function renderStickerSvg(
   };
 
   const geom = getShellGeometry(spec.shell.shape);
-  const visibleLayers = spec.layers.filter((l) => l.visible);
-  const floatingStamps = visibleLayers.filter(
-    (l): l is Extract<StickerLayer, { type: 'stamp' }> =>
-      l.type === 'stamp' && l.placement !== 'inline',
-  );
-  const flowLayers = visibleLayers.filter((l) => !(l.type === 'stamp' && l.placement !== 'inline'));
-  const blocks = groupFlowLayers(flowLayers, geom.centerAlign);
-
-  const defs: string[] = [];
   const finish = spec.shell.finish;
   const borderWidth = spec.shell.borderWidth;
+  const defs: string[] = [];
 
-  // Shadows tailored per material finish
   if (finish === 'outline') {
-    defs.push(`<filter id="sticker-shadow" x="-18%" y="-18%" width="140%" height="145%">
-      <feDropShadow dx="6" dy="7" stdDeviation="0" flood-color="#111418" flood-opacity="0.92" />
+    defs.push(`<filter id="sticker-shadow" x="-22%" y="-22%" width="148%" height="150%">
+      <feDropShadow dx="6" dy="7" stdDeviation="0" flood-color="#23202A" flood-opacity="0.92" />
     </filter>`);
   } else if (finish === 'matte') {
-    defs.push(`<filter id="sticker-shadow" x="-18%" y="-18%" width="140%" height="145%">
-      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#0F172A" flood-opacity="0.16" />
+    defs.push(`<filter id="sticker-shadow" x="-22%" y="-22%" width="148%" height="150%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#23202A" flood-opacity="0.16" />
     </filter>`);
   } else {
-    defs.push(`<filter id="sticker-shadow" x="-20%" y="-20%" width="145%" height="150%">
-      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#0F172A" flood-opacity="0.18" />
-      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.12" />
+    defs.push(`<filter id="sticker-shadow" x="-24%" y="-24%" width="152%" height="154%">
+      <feDropShadow dx="0" dy="14" stdDeviation="13" flood-color="#23202A" flood-opacity="0.2" />
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#23202A" flood-opacity="0.14" />
     </filter>`);
   }
+
+  // Silky-smooth organic die-cut contour filter for freeform sticker clusters!
+  const dilateRadius = Math.max(4, Math.min(18, Math.round(borderWidth * 0.88)));
+  const freeformContourColor =
+    finish === 'holo' ? '#E9D5FF' : finish === 'matte' ? '#FFFDF7' : '#FFFFFF';
+  const comicOuterRing =
+    finish === 'outline'
+      ? `<feMorphology in="smooth" operator="dilate" radius="3.5" result="inkRaw"/>
+         <feFlood flood-color="#23202A" result="inkColor"/>
+         <feComposite in="inkColor" in2="inkRaw" operator="in" result="inkRing"/>`
+      : '';
+  defs.push(`<filter id="freeform-diecut" x="-25%" y="-25%" width="150%" height="150%">
+    <feMorphology in="SourceAlpha" operator="dilate" radius="${dilateRadius}" result="dilated"/>
+    <feGaussianBlur in="dilated" stdDeviation="3.4" result="blurred"/>
+    <feColorMatrix in="blurred" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -10" result="smooth"/>
+    <feFlood flood-color="${freeformContourColor}" result="contourColor"/>
+    <feComposite in="contourColor" in2="smooth" operator="in" result="whiteBorder"/>
+    ${comicOuterRing}
+    <feDropShadow dx="${finish === 'outline' ? 5 : 0}" dy="${finish === 'outline' ? 6 : 10}" stdDeviation="${finish === 'outline' ? 0 : 10}" flood-color="#23202A" flood-opacity="${finish === 'outline' ? 0.85 : 0.22}" in="${finish === 'outline' ? 'inkRing' : 'whiteBorder'}" result="shadowed"/>
+    <feMerge>
+      <feMergeNode in="shadowed"/>
+      ${finish === 'outline' ? '<feMergeNode in="whiteBorder"/>' : ''}
+      <feMergeNode in="SourceGraphic"/>
+    </feMerge>
+  </filter>`);
 
   defs.push(`<clipPath id="shell-clip"><path d="${geom.pathD}" /></clipPath>`);
 
@@ -752,20 +1198,116 @@ export function renderStickerSvg(
       <stop offset="100%" stop-color="#FDE68A" />
     </linearGradient>`);
     defs.push(`<linearGradient id="holo-sheen" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#34D399" stop-opacity="0.16" />
-      <stop offset="35%" stop-color="#60A5FA" stop-opacity="0.12" />
-      <stop offset="65%" stop-color="#C084FC" stop-opacity="0.16" />
-      <stop offset="100%" stop-color="#FDE047" stop-opacity="0.14" />
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.2" />
+      <stop offset="35%" stop-color="#60A5FA" stop-opacity="0.14" />
+      <stop offset="65%" stop-color="#C084FC" stop-opacity="0.2" />
+      <stop offset="100%" stop-color="#FDE047" stop-opacity="0.18" />
     </linearGradient>`);
   }
 
   if (palette.isDark) {
     defs.push(`<pattern id="dot-matrix" width="14" height="14" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="0.9" fill="#FFFFFF" opacity="0.06" />
+      <circle cx="2" cy="2" r="0.9" fill="#FFFFFF" opacity="0.08" />
     </pattern>`);
   }
 
-  // Render composed blocks and measure total height so we can vertically center & fit safely
+  const guidesMarkup = includeGuides
+    ? `<g opacity="0.88" pointer-events="none">
+        <rect x="18" y="18" width="476" height="476" rx="18" fill="none" stroke="#2563EB" stroke-width="1.5" stroke-dasharray="6 5" />
+        <text x="28" y="36" font-family="${FONT_MONO}" font-size="10.5" font-weight="700" fill="#2563EB">SAFE 512×512</text>
+        ${!geom.isFreeform ? `<path d="${geom.pathD}" fill="none" stroke="#FF5C93" stroke-width="1.6" stroke-dasharray="5 4" />` : ''}
+        <text x="484" y="488" text-anchor="end" font-family="${FONT_MONO}" font-size="10.5" font-weight="700" fill="#FF5C93">DIE-CUT SAFE</text>
+      </g>`
+    : '';
+
+  const attributionMarkup = spec.shell.showAttribution
+    ? `<text x="256" y="${geom.attributionY}" text-anchor="middle" font-family="${FONT_MONO}" font-weight="700" font-size="9.5" letter-spacing="0.08em" fill="${palette.inkMuted}" opacity="0.78">POWERED BY COINGECKO</text>`
+    : '';
+
+  // FREEFORM DRAG-AND-DROP CANVAS RENDERING
+  if (spec.layout === 'freeform') {
+    const clipCounterRef = { n: 1 };
+    const visibleLayers = spec.layers.filter((l) => l.visible);
+    const renderedLayers = visibleLayers.map((layer) =>
+      renderFreeformLayer(layer, resolvedSources, palette, clipCounterRef, defs, proxyPrefix),
+    );
+
+    if (geom.isFreeform) {
+      const holoTag =
+        finish === 'holo'
+          ? `<rect x="0" y="0" width="512" height="512" fill="url(#holo-sheen)" opacity="0.45" style="mix-blend-mode: screen;" pointer-events="none" />`
+          : '';
+      const freeformFilterAttr =
+        borderWidth > 0 ? ' filter="url(#freeform-diecut)"' : ' filter="url(#sticker-shadow)"';
+      return `<svg xmlns="http://www.w3.org/2000/svg" width="${outputSize}" height="${outputSize}" viewBox="0 0 512 512" role="img" aria-label="${escapeXml(spec.title)}">
+  <defs>
+    ${defs.join('\n    ')}
+  </defs>
+  <g${freeformFilterAttr}>
+    ${renderedLayers.join('\n    ')}
+  </g>
+  ${holoTag}
+  ${attributionMarkup}
+  ${guidesMarkup}
+</svg>`;
+    }
+
+    const dieCutStroke =
+      finish === 'holo'
+        ? 'url(#holo-border)'
+        : finish === 'outline'
+          ? '#FFFFFF'
+          : finish === 'matte'
+            ? '#FFFDF7'
+            : palette.dieCutBorder;
+
+    const outlineInkRing =
+      finish === 'outline'
+        ? `<path d="${geom.pathD}" fill="none" stroke="${INK_STROKE}" stroke-width="${borderWidth * 2 + 7}" stroke-linejoin="round" />`
+        : '';
+
+    const dieCutOuterPath =
+      borderWidth > 0
+        ? `<path d="${geom.pathD}" fill="${dieCutStroke}" stroke="${dieCutStroke}" stroke-width="${borderWidth * 2}" stroke-linejoin="round" />`
+        : '';
+
+    const finishOverlay =
+      finish === 'gloss'
+        ? `<path d="M 32 32 L 480 32 L 480 280 L 32 165 Z" fill="url(#gloss-sheen)" clip-path="url(#shell-clip)" pointer-events="none" />`
+        : finish === 'holo'
+          ? `<rect x="0" y="0" width="512" height="512" fill="url(#holo-sheen)" clip-path="url(#shell-clip)" pointer-events="none" />`
+          : '';
+
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${outputSize}" height="${outputSize}" viewBox="0 0 512 512" role="img" aria-label="${escapeXml(spec.title)}">
+  <defs>
+    ${defs.join('\n    ')}
+  </defs>
+  <g filter="url(#sticker-shadow)">
+    ${outlineInkRing}
+    ${dieCutOuterPath}
+    <path d="${geom.pathD}" fill="${palette.surface}" />
+    ${palette.isDark ? `<rect x="0" y="0" width="512" height="512" fill="url(#dot-matrix)" clip-path="url(#shell-clip)" />` : ''}
+    <path d="${geom.pathD}" fill="none" stroke="${INK_STROKE}" stroke-width="3" stroke-linejoin="round" />
+    ${geom.isTicket ? `<line x1="82" y1="256" x2="430" y2="256" stroke="${palette.borderHairline}" stroke-width="1.6" stroke-dasharray="6 6" opacity="0.55" />` : ''}
+    <g>
+      ${renderedLayers.join('\n      ')}
+      ${attributionMarkup}
+    </g>
+    ${finishOverlay}
+  </g>
+  ${guidesMarkup}
+</svg>`;
+  }
+
+  // STACKED AUTO-FLOW MODE (backward-compatible with stacked REST API specs)
+  const visibleLayers = spec.layers.filter((l) => l.visible);
+  const floatingStamps = visibleLayers.filter(
+    (l): l is Extract<StickerLayer, { type: 'stamp' }> =>
+      l.type === 'stamp' && l.placement !== 'inline',
+  );
+  const flowLayers = visibleLayers.filter((l) => !(l.type === 'stamp' && l.placement !== 'inline'));
+  const blocks = groupFlowLayers(flowLayers, geom.centerAlign);
+
   const gap = blocks.length >= 5 ? 10 : 14;
   const rawHeights = blocks.map(measureBlockHeight);
   const totalRawHeight =
@@ -852,7 +1394,6 @@ export function renderStickerSvg(
         const avatarClipId = `avatar-clip-${clipCounter++}`;
         const avatarY = cursorY + (blockH - imgLayer.size) / 2;
 
-        // Crisp separation halo between overlapping dual emblems
         const haloRx =
           imgLayer.mask === 'circle' || imgLayer.mask === 'ring'
             ? imgLayer.size / 2 + 4
@@ -878,7 +1419,6 @@ export function renderStickerSvg(
         imgX += imgLayer.size - overlap;
       }
 
-      // Show a crisp "×" composer badge if 2 assets are paired
       if (!geom.centerAlign && block.images.length === 2) {
         const firstSrc = resolvedSources[block.images[0]!.sourceId];
         const secondSrc = resolvedSources[block.images[1]!.sourceId];
@@ -1120,7 +1660,13 @@ export function renderStickerSvg(
 
         case 'caption': {
           const family =
-            layer.font === 'display' ? FONT_DISPLAY : layer.font === 'mono' ? FONT_MONO : FONT_SANS;
+            layer.font === 'bubbly'
+              ? FONT_BUBBLY
+              : layer.font === 'display'
+                ? FONT_DISPLAY
+                : layer.font === 'mono'
+                  ? FONT_MONO
+                  : FONT_SANS;
           const effectiveAlign = geom.centerAlign ? 'center' : layer.align;
           const anchor =
             effectiveAlign === 'center' ? 'middle' : effectiveAlign === 'right' ? 'end' : 'start';
@@ -1149,7 +1695,7 @@ export function renderStickerSvg(
             </g>`);
           } else {
             contentParts.push(`<g${rotAttr}>
-              <text x="${textX}" y="${cursorY + layer.size * 0.95}" text-anchor="${anchor}" font-family="${family}" font-weight="700" font-size="${layer.size}" letter-spacing="-0.02em" fill="${palette.inkPrimary}">${escapeXml(textVal)}</text>
+              <text x="${textX}" y="${cursorY + layer.size * 0.95}" text-anchor="${anchor}" font-family="${family}" font-weight="700" font-size="${layer.size}" letter-spacing="-0.02em" fill="${layer.color ?? palette.inkPrimary}">${escapeXml(textVal)}</text>
             </g>`);
           }
           break;
@@ -1170,13 +1716,22 @@ export function renderStickerSvg(
           );
           break;
         }
+
+        case 'doodle': {
+          const unitScale = layer.size / 100;
+          const cx = geom.centerAlign ? centerX : layer.size / 2;
+          const cy = cursorY + layer.size / 2;
+          contentParts.push(
+            `<g transform="translate(${cx} ${cy}) rotate(${layer.rotation}) scale(${unitScale.toFixed(3)})">${renderDoodleInnerSvg(layer.kind, layer.color)}</g>`,
+          );
+          break;
+        }
       }
     }
 
     cursorY += blockH + gap;
   }
 
-  // Die-cut outer shell contour + material overlays
   const dieCutStroke =
     finish === 'holo'
       ? 'url(#holo-border)'
@@ -1188,7 +1743,7 @@ export function renderStickerSvg(
 
   const outlineInkRing =
     finish === 'outline'
-      ? `<path d="${geom.pathD}" fill="none" stroke="#111418" stroke-width="${borderWidth * 2 + 6}" stroke-linejoin="round" />`
+      ? `<path d="${geom.pathD}" fill="none" stroke="${INK_STROKE}" stroke-width="${borderWidth * 2 + 6}" stroke-linejoin="round" />`
       : '';
 
   const dieCutOuterPath =
@@ -1197,7 +1752,7 @@ export function renderStickerSvg(
       : '';
 
   const circleHairline = geom.isCircle
-    ? `<circle cx="256" cy="256" r="182" fill="none" stroke="${palette.borderHairline}" stroke-width="1.2" stroke-dasharray="4 4" />`
+    ? `<circle cx="256" cy="256" r="180" fill="none" stroke="${palette.borderHairline}" stroke-width="1.2" stroke-dasharray="4 4" />`
     : '';
 
   const ticketPerforation = geom.isTicket
@@ -1227,19 +1782,6 @@ export function renderStickerSvg(
     })
     .join('\n');
 
-  const attributionMarkup = spec.shell.showAttribution
-    ? `<text x="256" y="${geom.attributionY}" text-anchor="middle" font-family="${FONT_MONO}" font-weight="600" font-size="9.5" letter-spacing="0.08em" fill="${palette.inkMuted}" opacity="0.82">POWERED BY COINGECKO</text>`
-    : '';
-
-  const guidesMarkup = includeGuides
-    ? `<g opacity="0.85">
-        <rect x="18" y="18" width="476" height="476" rx="12" fill="none" stroke="#2563EB" stroke-width="1.2" stroke-dasharray="6 5" />
-        <text x="26" y="34" font-family="${FONT_MONO}" font-size="10" font-weight="600" fill="#2563EB">SAFE 512×512</text>
-        <path d="${geom.pathD}" fill="none" stroke="#E5484D" stroke-width="1.4" stroke-dasharray="5 4" />
-        <text x="486" y="490" text-anchor="end" font-family="${FONT_MONO}" font-size="10" font-weight="600" fill="#E5484D">DIE-CUT BLEED</text>
-      </g>`
-    : '';
-
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${outputSize}" height="${outputSize}" viewBox="0 0 512 512" role="img" aria-label="${escapeXml(spec.title)}">
   <defs>
     ${defs.join('\n    ')}
@@ -1249,7 +1791,7 @@ export function renderStickerSvg(
     ${dieCutOuterPath}
     <path d="${geom.pathD}" fill="${palette.surface}" />
     ${palette.isDark ? `<rect x="0" y="0" width="512" height="512" fill="url(#dot-matrix)" clip-path="url(#shell-clip)" />` : ''}
-    <path d="${geom.pathD}" fill="none" stroke="${finish === 'outline' ? '#111418' : palette.borderHairline}" stroke-width="${finish === 'outline' ? 2.5 : 1.5}" />
+    <path d="${geom.pathD}" fill="none" stroke="${finish === 'outline' ? INK_STROKE : palette.borderHairline}" stroke-width="${finish === 'outline' ? 2.5 : 1.5}" />
     ${circleHairline}
     ${ticketPerforation}
     <g clip-path="url(#shell-clip)">
