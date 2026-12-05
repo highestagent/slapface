@@ -1,10 +1,12 @@
-import { useMemo, useRef, useState, type DragEvent, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent } from 'react';
 import {
   ArrowDownToLine,
   ArrowUpToLine,
   ClipboardCopy,
   Copy,
   Eraser,
+  Film,
+  Link2,
   PackagePlus,
   Redo2,
   RefreshCw,
@@ -16,11 +18,14 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ANIMATION_PRESETS,
   DOODLE_CATALOG,
+  applyAnimationFrame,
   getFreeformLayerBox,
   renderStickerSvg,
   type ResolvedSourceMap,
   type StatMetric,
+  type StickerAnimation,
   type StickerFinish,
   type StickerLayer,
   type StickerSpec,
@@ -54,10 +59,14 @@ interface StickerCanvasProps {
   onRefresh: () => void;
   onChangeMat: (mat: DeskMat) => void;
   onSelectFinish: (finish: StickerFinish) => void;
+  onSelectAnimation: (animation: StickerAnimation) => void;
   onToggleGuides: () => void;
   onClearCanvas: () => void;
   onCopyPng: () => void;
+  onCopyRemixUrl: () => void;
   onSaveToPack: () => void;
+  fromRemix: boolean;
+  onDismissRemix: () => void;
 }
 
 const MAT_DOTS: Array<{ id: DeskMat; label: string; style: string }> = [
@@ -158,25 +167,49 @@ export function StickerCanvas({
   onRefresh,
   onChangeMat,
   onSelectFinish,
+  onSelectAnimation,
   onToggleGuides,
   onClearCanvas,
   onCopyPng,
+  onCopyRemixUrl,
   onSaveToPack,
+  fromRemix,
+  onDismissRemix,
 }: StickerCanvasProps) {
   const artboardRef = useRef<HTMLDivElement | null>(null);
   const gestureRef = useRef<GestureState | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [snapGuides, setSnapGuides] = useState<{ x: boolean; y: boolean }>({ x: false, y: false });
   const [inlineEditId, setInlineEditId] = useState<string | null>(null);
+  const [animPhase, setAnimPhase] = useState(0);
+
+  const activeAnimation = spec.shell.animation ?? 'none';
+  const isPlayingMotion = activeAnimation !== 'none' && !selectedLayerId && !inlineEditId;
+
+  useEffect(() => {
+    if (!isPlayingMotion) {
+      setAnimPhase(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setAnimPhase((p) => (p + 0.1) % 1);
+    }, 85);
+    return () => window.clearInterval(timer);
+  }, [isPlayingMotion]);
+
+  const renderedSpec = useMemo(
+    () => (isPlayingMotion ? applyAnimationFrame(spec, animPhase, 'none') : spec),
+    [animPhase, isPlayingMotion, spec],
+  );
 
   const svgMarkup = useMemo(
     () =>
-      renderStickerSvg(spec, resolvedSources, {
+      renderStickerSvg(renderedSpec, resolvedSources, {
         size: 512,
         includeGuides: showGuides,
         imageProxyPrefix: IMAGE_PROXY_PREFIX,
       }),
-    [resolvedSources, showGuides, spec],
+    [renderedSpec, resolvedSources, showGuides],
   );
 
   const selectedLayer = spec.layers.find((l) => l.id === selectedLayerId) ?? null;
@@ -410,6 +443,19 @@ export function StickerCanvas({
               title="Delete (Backspace)"
             >
               <Trash2 size={13} />
+            </button>
+          </div>
+        ) : fromRemix ? (
+          <div className="helper-hint-pill remix-hint-pill">
+            <Link2 size={14} color="#FF5C93" />
+            <span>Remixing a shared meme — drop your NFT collection to counter-meme!</span>
+            <button
+              type="button"
+              className="mini-pill-btn"
+              style={{ height: 22, padding: '0 8px' }}
+              onClick={onDismissRemix}
+            >
+              Got it
             </button>
           </div>
         ) : (
@@ -1023,12 +1069,35 @@ export function StickerCanvas({
 
         <button
           type="button"
+          className={`finish-pill-btn ${activeAnimation !== 'none' ? 'active' : ''}`}
+          onClick={() => {
+            const ids = ANIMATION_PRESETS.map((p) => p.id);
+            const next = ids[(ids.indexOf(activeAnimation) + 1) % ids.length] ?? 'none';
+            onSelectAnimation(next);
+          }}
+          title="Cycle animated GIF motion preset"
+        >
+          <Film size={13} style={{ verticalAlign: '-2px', marginRight: 3 }} />
+          {ANIMATION_PRESETS.find((p) => p.id === activeAnimation)?.label ?? 'Still'}
+        </button>
+
+        <button
+          type="button"
           className={`finish-pill-btn ${showGuides ? 'active' : ''}`}
           onClick={onToggleGuides}
           title="Toggle 512px cutline guides"
+          aria-label="Toggle 512px cutline guides"
         >
-          <Scissors size={13} style={{ verticalAlign: '-2px', marginRight: 3 }} />
-          Cutline
+          <Scissors size={13} style={{ verticalAlign: '-2px' }} />
+        </button>
+
+        <button
+          type="button"
+          className="finish-pill-btn"
+          onClick={onCopyRemixUrl}
+          title="Copy shareable Remix URL"
+        >
+          <Link2 size={13} style={{ verticalAlign: '-2px' }} />
         </button>
 
         <button

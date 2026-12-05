@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ExportFormat, ResolvedCoinData, ResolvedTrendingItem } from '../shared/sticker';
+import {
+  buildRemixUrl,
+  type ExportFormat,
+  type ResolvedCoinData,
+  type ResolvedTrendingItem,
+} from '../shared/sticker';
 import { ApiModal } from './components/ApiModal';
+import { BotDeployModal } from './components/BotDeployModal';
 import { StickerBox } from './components/StickerBox';
 import { StickerCanvas } from './components/StickerCanvas';
 import { TopBar } from './components/TopBar';
@@ -16,6 +22,7 @@ export function App() {
   const studio = useStudioStore();
   const [exporting, setExporting] = useState(false);
   const [apiModalOpen, setApiModalOpen] = useState(false);
+  const [botModalTab, setBotModalTab] = useState<'telegram' | 'discord' | 'test' | null>(null);
   const [vsCurrency, setVsCurrency] = useState('usd');
   const [topCoins, setTopCoins] = useState<ResolvedCoinData[]>([]);
   const [trendingNfts, setTrendingNfts] = useState<ResolvedTrendingItem[]>([]);
@@ -36,14 +43,22 @@ export function App() {
     async (format: ExportFormat) => {
       setExporting(true);
       try {
-        const blob = await renderStickerDownload(studio.spec, format, 512);
+        const targetSize = format === 'gif' || format === 'awebp' ? 384 : 512;
+        const blob = await renderStickerDownload(studio.spec, format, targetSize);
         const slug =
           studio.spec.title
             .toLowerCase()
             .replace(/[^a-z0-9]+/g, '-')
             .replace(/^-+|-+$/g, '') || 'geckostamp';
-        triggerBlobDownload(blob, `${slug}.${format}`);
-        studio.showToast(`Peeled 512×512 ${format.toUpperCase()} ✨`);
+        const ext = format === 'awebp' ? 'webp' : format;
+        triggerBlobDownload(blob, `${slug}.${ext}`);
+        studio.showToast(
+          format === 'gif'
+            ? 'Exported looping transparent Animated GIF! 🎞️'
+            : format === 'awebp'
+              ? 'Exported looping Animated WebP sticker! ✨'
+              : `Peeled 512×512 ${format.toUpperCase()} ✨`,
+        );
       } catch (err) {
         studio.showToast(err instanceof Error ? err.message : 'Export failed');
       } finally {
@@ -52,6 +67,18 @@ export function App() {
     },
     [studio],
   );
+
+  const handleCopyRemixUrl = useCallback(async () => {
+    const url = buildRemixUrl(window.location.origin, studio.spec);
+    try {
+      await navigator.clipboard.writeText(url);
+      window.history.replaceState(null, '', `#${url.split('#')[1]}`);
+      studio.showToast('Copied Remix Link — send to friends to counter-meme! 🔗');
+    } catch {
+      window.location.hash = url.split('#')[1] ?? '';
+      studio.showToast('Remix link saved in address bar — copy URL to share! 🔗');
+    }
+  }, [studio]);
 
   const handleCopyPng = useCallback(async () => {
     setExporting(true);
@@ -80,11 +107,14 @@ export function App() {
       resolvedNft?.kind === 'nft' && resolvedNft.floorPriceNative !== null
         ? ` (Floor: ${resolvedNft.floorPriceNative.toFixed(2)} ${resolvedNft.nativeCurrencySymbol} live on @coingecko)`
         : ' powered by @coingecko';
+    const remixUrl = buildRemixUrl(window.location.origin, studio.spec);
+    const isPublicHost = !window.location.hostname.includes('localhost');
+    const remixNote = isPublicHost ? `\nRemix with your NFT: ${remixUrl}` : '';
     const text = encodeURIComponent(
-      `Just cooked a live "${studio.spec.title}" sticker${floorNote} with GeckoStamp! Paste your meme below 👇`,
+      `Just cooked "${studio.spec.title}"${floorNote} with GeckoStamp! Paste your meme below 👇${remixNote}`,
     );
     window.open(`https://x.com/intent/tweet?text=${text}`, '_blank', 'noopener,noreferrer');
-  }, [handleCopyPng, studio.resolvedSources, studio.spec.sources, studio.spec.title]);
+  }, [handleCopyPng, studio.resolvedSources, studio.spec]);
 
   const handleQuickAdd = useCallback(
     (payload: DragDropPayload) => {
@@ -99,6 +129,7 @@ export function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         if (apiModalOpen) setApiModalOpen(false);
+        else if (botModalTab) setBotModalTab(null);
         else {
           studio.setSelectedLayerId(null);
           studio.setTunerOpen(false);
@@ -143,7 +174,7 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [apiModalOpen, handleExport, studio]);
+  }, [apiModalOpen, botModalTab, handleExport, studio]);
 
   return (
     <div className="desk-root">
@@ -156,9 +187,11 @@ export function App() {
         exporting={exporting}
         onOpenSheet={() => studio.setActiveTab('sheet')}
         onSurpriseMe={() => studio.surpriseMe(topCoins)}
+        onOpenBots={(tab = 'telegram') => setBotModalTab(tab)}
         onOpenApi={() => setApiModalOpen(true)}
         onExport={handleExport}
         onCopyPng={() => void handleCopyPng()}
+        onCopyRemixUrl={() => void handleCopyRemixUrl()}
         onShareX={() => void handleShareX()}
         onAddToPack={studio.addCurrentToPack}
       />
@@ -177,6 +210,10 @@ export function App() {
           onQuickAdd={handleQuickAdd}
           onGenerateNftPack={(id, name) => void studio.generateMemePackForNft(id, name)}
           generatingPack={studio.generatingPack}
+          onAutoMoodNft={(id) => void studio.runAutoMoodForNft(id)}
+          onFloorBattle={(leftId, rightId) => void studio.runFloorBattle(leftId, rightId)}
+          runningViral={studio.runningViral}
+          onOpenTelegramPublish={() => setBotModalTab('telegram')}
           onApplyRecipe={studio.applyRecipe}
           packName={studio.packName}
           packItems={studio.packItems}
@@ -215,14 +252,30 @@ export function App() {
           onRefresh={studio.refreshSources}
           onChangeMat={studio.setMat}
           onSelectFinish={(finish) => studio.updateShell({ finish })}
+          onSelectAnimation={(animation) => studio.updateShell({ animation })}
           onToggleGuides={() => studio.setShowGuides((g) => !g)}
           onClearCanvas={studio.clearCanvas}
           onCopyPng={() => void handleCopyPng()}
+          onCopyRemixUrl={() => void handleCopyRemixUrl()}
           onSaveToPack={studio.addCurrentToPack}
+          fromRemix={studio.fromRemix}
+          onDismissRemix={studio.dismissRemixBanner}
         />
       </div>
 
       {apiModalOpen && <ApiModal spec={studio.spec} onClose={() => setApiModalOpen(false)} />}
+
+      {botModalTab && (
+        <BotDeployModal
+          packName={studio.packName}
+          packSpecs={studio.packItems.map((i) => i.spec)}
+          currentSpec={studio.spec}
+          initialTab={botModalTab}
+          onLoadSpec={studio.loadSpecDirectly}
+          onNotify={studio.showToast}
+          onClose={() => setBotModalTab(null)}
+        />
+      )}
 
       {studio.toast && <div className="play-toast">{studio.toast}</div>}
     </div>

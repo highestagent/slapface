@@ -454,8 +454,8 @@
 
 .nft-mode-bar {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 5px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
   padding: 4px;
   border-radius: 14px;
   border: 2px solid var(--ink);
@@ -469,9 +469,10 @@
   background: transparent;
   color: var(--ink-soft);
   font-family: var(--font-bubbly);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
   transition:
     background 0.14s ease,
     color 0.14s ease;
@@ -909,8 +910,8 @@
 .bottom-dock {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
+  gap: 6px;
+  padding: 5px 9px;
   border-radius: var(--radius-pill);
   background: #ffffff;
   border: var(--border-toy);
@@ -923,7 +924,7 @@
 
 .dock-divider {
   width: 2px;
-  height: 22px;
+  height: 20px;
   background: rgba(35, 32, 42, 0.14);
   border-radius: 2px;
 }
@@ -931,12 +932,12 @@
 .mat-dots {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .mat-dot {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   border: 2px solid var(--ink);
   transition: transform 0.12s ease;
@@ -956,19 +957,20 @@
 .finish-pills {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 
 .finish-pill-btn {
   height: 28px;
-  padding: 0 10px;
+  padding: 0 7px;
   border-radius: var(--radius-pill);
   border: 1.5px solid transparent;
   background: transparent;
   font-family: var(--font-bubbly);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   color: var(--ink-soft);
+  white-space: nowrap;
 }
 
 .finish-pill-btn:hover {
@@ -1315,8 +1317,8 @@
 
 .play-toast {
   position: fixed;
-  top: 74px;
-  right: 22px;
+  bottom: 78px;
+  right: 26px;
   padding: 9px 16px;
   border-radius: var(--radius-pill);
   background: var(--sunny);
@@ -1347,6 +1349,237 @@
 
 .delta-neg {
   color: #e11d48;
+}
+
+/* VS Battle Arena & Remix Banner */
+.vs-arena-card {
+  padding: 12px;
+  border-radius: 16px;
+  border: 2px solid var(--ink);
+  background: #fff9ef;
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.remix-hint-pill {
+  background: var(--sunny-soft);
+  gap: 10px;
+}
+
+/* Telegram & Discord Bot Distribution Modal */
+.bot-modal-card {
+  width: min(760px, 100%);
+}
+
+.modal-title {
+  margin: 0;
+  font-family: var(--font-bubbly);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.modal-sub {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.modal-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 10px 18px;
+  background: #fffdf8;
+  border-bottom: 2px solid var(--ink);
+  flex-wrap: wrap;
+}
+
+.modal-tab {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: var(--radius-pill);
+  border: 2px solid transparent;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-bubbly);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.modal-tab.active {
+  background: var(--sunny);
+  border-color: var(--ink);
+  color: var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.bot-section-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bot-status-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 2px solid var(--ink);
+  background: #fff9ef;
+}
+
+.bot-success-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 2px solid var(--ink);
+  background: #dcfce7;
+}
+
+.bot-status-title {
+  font-family: var(--font-bubbly);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.bot-status-sub {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  margin-top: 2px;
+  word-break: break-word;
+}
+
+.bot-status-badge {
+  padding: 4px 10px;
+  border-radius: 99px;
+  border: 1.5px solid var(--ink);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.bot-status-badge.ready {
+  background: #4ade80;
+  color: var(--ink);
+}
+
+.bot-status-badge.setup {
+  background: var(--sunny);
+  color: var(--ink);
+}
+
+.bot-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.bot-label {
+  display: block;
+  font-family: var(--font-bubbly);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+
+.bot-endpoint-box {
+  padding: 11px 13px;
+  border-radius: 14px;
+  border: 2px solid var(--ink);
+  background: #ffffff;
+}
+
+.bot-endpoint-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-bubbly);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.code-block {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #1b1824;
+  color: #f8f5ff;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.bot-cmd-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.bot-cmd-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 2px solid var(--ink);
+  background: #fffdf8;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.bot-cmd-card code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.bot-sim-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bot-sim-preview {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  padding: 14px;
+  border-radius: 16px;
+  border: 2px solid var(--ink);
+  background: #2f6bff;
+  color: #ffffff;
+}
+
+.bot-sim-preview .bot-status-title {
+  color: #ffffff;
+}
+
+.bot-sim-preview .bot-status-sub {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.bot-sim-sticker-img {
+  width: 168px;
+  height: 168px;
+  object-fit: contain;
+  border-radius: 12px;
 }
 
 @keyframes spin {

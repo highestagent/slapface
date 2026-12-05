@@ -1,6 +1,8 @@
 import type {
+  AutoMoodResult,
   DataSourceSpec,
   ExportFormat,
+  FloorBattleResult,
   ResolvedCoinData,
   ResolvedNftData,
   ResolvedSourceMap,
@@ -125,6 +127,80 @@ export async function fetchOnchainPools(query: string): Promise<OnchainPoolItem[
     `/api/v1/onchain/search?q=${encodeURIComponent(query)}`,
   );
   return data.pools;
+}
+
+export interface BotStatusResponse {
+  publicBaseUrl: string;
+  telegram: {
+    configured: boolean;
+    hasOwnerUserId: boolean;
+    hasWebhookSecret: boolean;
+    botUsername: string | null;
+    webhookUrl: string;
+    publishEndpoint: string;
+    commands: Array<{ command: string; description: string }>;
+  };
+  discord: {
+    configured: boolean;
+    hasApplicationId: boolean;
+    interactionsUrl: string;
+    commands: Array<{ name: string; description: string }>;
+  };
+}
+
+export interface BotSimulateResponse {
+  ok: boolean;
+  kind: 'help' | 'meme' | 'vs' | 'pack';
+  title: string;
+  summary: string;
+  imageUrl?: string;
+  downloadUrl?: string;
+  remixUrl?: string;
+  spec?: StickerSpec;
+}
+
+export interface TelegramPublishResponse {
+  ok: boolean;
+  packName: string;
+  title: string;
+  stickerCount: number;
+  installUrl: string;
+  botUsername: string;
+}
+
+export function fetchAutoMood(nftId: string): Promise<AutoMoodResult> {
+  return fetchJson<AutoMoodResult>(`/api/v1/stickers/auto-mood/${encodeURIComponent(nftId)}`);
+}
+
+export function fetchFloorBattle(leftId: string, rightId: string): Promise<FloorBattleResult> {
+  return fetchJson<FloorBattleResult>(
+    `/api/v1/stickers/vs?a=${encodeURIComponent(leftId)}&b=${encodeURIComponent(rightId)}`,
+  );
+}
+
+export function fetchBotStatus(): Promise<BotStatusResponse> {
+  return fetchJson<BotStatusResponse>('/api/v1/bots/status');
+}
+
+export function publishPackToTelegram(params: {
+  name: string;
+  title: string;
+  userId?: string;
+  stickers: StickerSpec[];
+}): Promise<TelegramPublishResponse> {
+  return fetchJson<TelegramPublishResponse>('/api/v1/bots/telegram/publish-pack', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+}
+
+export function simulateBotCommand(command: string): Promise<BotSimulateResponse> {
+  return fetchJson<BotSimulateResponse>('/api/v1/bots/simulate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ command }),
+  });
 }
 
 export async function resolveSources(sources: DataSourceSpec[]): Promise<ResolvedSourceMap> {

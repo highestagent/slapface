@@ -354,8 +354,15 @@ export function generateFloorBattleSticker(
           ? 'FLIPPED!'
           : 'FLOOR WAR!';
 
-  const leftShort = left.name.split(' ')[0]?.slice(0, 12) || left.symbol;
-  const rightShort = right.name.split(' ')[0]?.slice(0, 12) || right.symbol;
+  const pickLabel = (nft: ResolvedNftData): string => {
+    const sym = nft.symbol.trim();
+    if (sym && sym.toUpperCase() !== 'NFT' && sym.length <= 7 && /^[a-zA-Z0-9$]+$/.test(sym)) {
+      return sym.toUpperCase();
+    }
+    return (nft.name.split(' ')[0]?.slice(0, 10) || 'NFT').toUpperCase();
+  };
+  const leftShort = pickLabel(left);
+  const rightShort = pickLabel(right);
 
   const builder = createSticker({
     title: `${leftShort} vs ${rightShort}`,

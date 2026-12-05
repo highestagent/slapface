@@ -12,16 +12,21 @@ import {
   GripHorizontal,
   Palette,
   Search,
+  Send,
   Smile,
   Sparkles,
+  Swords,
   Tag,
   Trash2,
   TrendingUp,
   Type,
   Wand2,
+  Zap,
 } from 'lucide-react';
 import {
+  ANIMATION_PRESETS,
   DOODLE_CATALOG,
+  HOT_VS_MATCHUPS,
   STAMP_TONES,
   STARTER_RECIPES,
   STICKER_PALETTES,
@@ -66,6 +71,10 @@ interface StickerBoxProps {
   onQuickAdd: (payload: DragDropPayload) => void;
   onGenerateNftPack: (nftId: string, name?: string) => void;
   generatingPack: boolean;
+  onAutoMoodNft: (nftId: string) => void;
+  onFloorBattle: (leftId: string, rightId: string) => void;
+  runningViral: boolean;
+  onOpenTelegramPublish: () => void;
   onApplyRecipe: (recipe: StickerRecipe) => void;
   packName: string;
   packItems: PackEntry[];
@@ -219,6 +228,10 @@ export function StickerBox({
   onQuickAdd,
   onGenerateNftPack,
   generatingPack,
+  onAutoMoodNft,
+  onFloorBattle,
+  runningViral,
+  onOpenTelegramPublish,
   onApplyRecipe,
   packName,
   packItems,
@@ -233,7 +246,11 @@ export function StickerBox({
   const [nftSearch, setNftSearch] = useState<SearchResponse | null>(null);
   const [searchingNfts, setSearchingNfts] = useState(false);
 
-  const [nftFeedMode, setNftFeedMode] = useState<'top-cap' | 'hot-vol' | 'trending'>('top-cap');
+  const [nftFeedMode, setNftFeedMode] = useState<'top-cap' | 'hot-vol' | 'trending' | 'vs'>(
+    'top-cap',
+  );
+  const [vsLeftId, setVsLeftId] = useState('pudgy-penguins');
+  const [vsRightId, setVsRightId] = useState('bored-ape-yacht-club');
   const [nftChain, setNftChain] = useState('');
   const [marketNfts, setMarketNfts] = useState<ResolvedNftData[]>([]);
   const [marketSource, setMarketSource] = useState<'markets' | 'fallback'>('markets');
@@ -273,7 +290,7 @@ export function StickerBox({
   }, [nftQuery]);
 
   useEffect(() => {
-    if (nftFeedMode === 'trending') return;
+    if (nftFeedMode === 'trending' || nftFeedMode === 'vs') return;
     let cancelled = false;
     const order = nftFeedMode === 'hot-vol' ? 'h24_volume_usd_desc' : 'market_cap_usd_desc';
     setLoadingMarkets(true);
@@ -430,23 +447,33 @@ export function StickerBox({
       <div className="box-scroll">
         {sourceError && <div className="error-banner">{sourceError}</div>}
 
-        {/* TAB 1: NFTS & 1-CLICK VIRAL 6-PACK MEME GENERATOR */}
+        {/* TAB 1: NFTS, AUTO-MOOD, VS BATTLES & 6-PACK GENERATOR */}
         {activeTab === 'nfts' && (
           <>
-            <button
-              type="button"
-              className="toy-btn toy-btn-berry"
-              style={{ width: '100%', height: 42 }}
-              disabled={generatingPack}
-              onClick={() => onGenerateNftPack(activeNftId)}
-            >
-              <Wand2 size={16} />
-              <span>
-                {generatingPack
-                  ? 'Cooking 6-Pack…'
-                  : `Auto-Build 6-Pack (${activeNftId.split('-')[0]})`}
-              </span>
-            </button>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <button
+                type="button"
+                className="toy-btn toy-btn-sunny toy-btn-sm"
+                style={{ height: 38 }}
+                disabled={runningViral}
+                onClick={() => onAutoMoodNft(activeNftId)}
+                title="Auto-equip reaction props based on live 24h floor move"
+              >
+                <Zap size={14} />
+                <span>{runningViral ? 'Syncing…' : 'Vibe Sync'}</span>
+              </button>
+              <button
+                type="button"
+                className="toy-btn toy-btn-berry toy-btn-sm"
+                style={{ height: 38 }}
+                disabled={generatingPack}
+                onClick={() => onGenerateNftPack(activeNftId)}
+                title="Generate 6 viral reaction stickers for this NFT"
+              >
+                <Wand2 size={14} />
+                <span>{generatingPack ? 'Cooking…' : '6-Pack'}</span>
+              </button>
+            </div>
 
             <div className="play-search-wrap">
               <Search size={14} />
@@ -528,11 +555,135 @@ export function StickerBox({
                     className={`nft-mode-pill ${nftFeedMode === 'trending' ? 'active' : ''}`}
                     onClick={() => setNftFeedMode('trending')}
                   >
-                    Trending 🔥
+                    Hot 🔥
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={nftFeedMode === 'vs'}
+                    className={`nft-mode-pill ${nftFeedMode === 'vs' ? 'active' : ''}`}
+                    onClick={() => setNftFeedMode('vs')}
+                  >
+                    VS ⚔️
                   </button>
                 </div>
 
-                {nftFeedMode !== 'trending' ? (
+                {nftFeedMode === 'vs' ? (
+                  <div className="vs-arena-card">
+                    <div className="box-section-head">
+                      <span>Floor Battle Arena ⚔️</span>
+                      <span className="box-section-sub">LIVE 24H WINNER</span>
+                    </div>
+                    <div className="export-item-sub" style={{ marginBottom: 10 }}>
+                      Compares real CoinGecko 24h floor moves — automatically crowns today&apos;s
+                      winner &amp; roasts the loser!
+                    </div>
+
+                    <div className="peel-grid-2" style={{ marginBottom: 12 }}>
+                      {HOT_VS_MATCHUPS.map((m) => (
+                        <button
+                          key={m.label}
+                          type="button"
+                          className="mini-pill-btn"
+                          style={{ height: 32, justifyContent: 'center' }}
+                          disabled={runningViral}
+                          onClick={() => {
+                            setVsLeftId(m.leftId);
+                            setVsRightId(m.rightId);
+                            onFloorBattle(m.leftId, m.rightId);
+                          }}
+                        >
+                          ⚔️ {m.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="field-group" style={{ marginBottom: 8 }}>
+                      <div className="field-label">
+                        <span>Challenger A (Left)</span>
+                      </div>
+                      <select
+                        className="play-select"
+                        value={vsLeftId}
+                        onChange={(e) => setVsLeftId(e.target.value)}
+                      >
+                        {[
+                          { id: 'pudgy-penguins', name: 'Pudgy Penguins' },
+                          { id: 'bored-ape-yacht-club', name: 'Bored Ape Yacht Club' },
+                          { id: 'cryptopunks', name: 'CryptoPunks' },
+                          { id: 'milady-maker', name: 'Milady Maker' },
+                          { id: 'mad-lads', name: 'Mad Lads' },
+                          { id: 'azuki', name: 'Azuki' },
+                          ...marketNfts
+                            .filter(
+                              (n) =>
+                                ![
+                                  'pudgy-penguins',
+                                  'bored-ape-yacht-club',
+                                  'cryptopunks',
+                                  'milady-maker',
+                                  'mad-lads',
+                                  'azuki',
+                                ].includes(n.id),
+                            )
+                            .map((n) => ({ id: n.id, name: n.name })),
+                        ].map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="field-group" style={{ marginBottom: 12 }}>
+                      <div className="field-label">
+                        <span>Challenger B (Right)</span>
+                      </div>
+                      <select
+                        className="play-select"
+                        value={vsRightId}
+                        onChange={(e) => setVsRightId(e.target.value)}
+                      >
+                        {[
+                          { id: 'bored-ape-yacht-club', name: 'Bored Ape Yacht Club' },
+                          { id: 'pudgy-penguins', name: 'Pudgy Penguins' },
+                          { id: 'cryptopunks', name: 'CryptoPunks' },
+                          { id: 'milady-maker', name: 'Milady Maker' },
+                          { id: 'mad-lads', name: 'Mad Lads' },
+                          { id: 'azuki', name: 'Azuki' },
+                          ...marketNfts
+                            .filter(
+                              (n) =>
+                                ![
+                                  'pudgy-penguins',
+                                  'bored-ape-yacht-club',
+                                  'cryptopunks',
+                                  'milady-maker',
+                                  'mad-lads',
+                                  'azuki',
+                                ].includes(n.id),
+                            )
+                            .map((n) => ({ id: n.id, name: n.name })),
+                        ].map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="toy-btn toy-btn-berry"
+                      style={{ width: '100%' }}
+                      disabled={runningViral || vsLeftId === vsRightId}
+                      onClick={() => onFloorBattle(vsLeftId, vsRightId)}
+                    >
+                      <Swords size={16} />
+                      <span>{runningViral ? 'Cooking Battle…' : 'Launch Floor Battle!'}</span>
+                    </button>
+                  </div>
+                ) : nftFeedMode !== 'trending' ? (
                   <>
                     <div className="nft-chain-row" aria-label="Filter NFTs by blockchain">
                       {NFT_CHAIN_FILTERS.map((chain) => (
@@ -1101,6 +1252,24 @@ export function StickerBox({
           <>
             <div>
               <div className="box-section-head">
+                <span>Animated Motion (GIF / Live)</span>
+              </div>
+              <div className="chip-grid">
+                {ANIMATION_PRESETS.map((anim) => (
+                  <button
+                    key={anim.id}
+                    type="button"
+                    className={`metric-chip ${(shell.animation ?? 'none') === anim.id ? 'active' : ''}`}
+                    onClick={() => onChangeShell({ animation: anim.id })}
+                  >
+                    {anim.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="box-section-head">
                 <span>Die-Cut Shape</span>
               </div>
               <div className="chip-grid">
@@ -1275,6 +1444,16 @@ export function StickerBox({
                 <span>{exportingPack ? 'Zipping…' : 'ZIP Pack'}</span>
               </button>
             </div>
+
+            <button
+              type="button"
+              className="toy-btn toy-btn-sm"
+              style={{ width: '100%' }}
+              onClick={onOpenTelegramPublish}
+            >
+              <Send size={13} />
+              <span>Push Pack to Telegram (t.me/addstickers)</span>
+            </button>
 
             <div>
               <div className="box-section-head">

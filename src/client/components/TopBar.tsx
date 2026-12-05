@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Bot,
   ChevronDown,
   ClipboardCopy,
   Code2,
   Dices,
   Download,
+  Film,
+  Link2,
   PackagePlus,
+  Send,
   Share2,
   Sparkles,
 } from 'lucide-react';
@@ -21,9 +25,11 @@ interface TopBarProps {
   exporting: boolean;
   onOpenSheet: () => void;
   onSurpriseMe: () => void;
+  onOpenBots: (tab?: 'telegram' | 'discord' | 'test') => void;
   onOpenApi: () => void;
   onExport: (format: ExportFormat) => void;
   onCopyPng: () => void;
+  onCopyRemixUrl: () => void;
   onShareX: () => void;
   onAddToPack: () => void;
 }
@@ -37,9 +43,11 @@ export function TopBar({
   exporting,
   onOpenSheet,
   onSurpriseMe,
+  onOpenBots,
   onOpenApi,
   onExport,
   onCopyPng,
+  onCopyRemixUrl,
   onShareX,
   onAddToPack,
 }: TopBarProps) {
@@ -124,6 +132,16 @@ export function TopBar({
           <span>Meme Roll!</span>
         </button>
 
+        <button
+          type="button"
+          className="toy-btn"
+          onClick={() => onOpenBots('telegram')}
+          title="Telegram 1-click pack publisher & Discord slash bot"
+        >
+          <Bot size={15} />
+          <span>Bots</span>
+        </button>
+
         <button type="button" className="toy-btn" onClick={onOpenApi}>
           <Code2 size={15} />
           <span>API</span>
@@ -173,10 +191,66 @@ export function TopBar({
                   <Share2 size={16} />
                   <div>
                     <div className="export-item-title">Post Meme on X</div>
-                    <div className="export-item-sub">Copies PNG + opens share draft</div>
+                    <div className="export-item-sub">Copies PNG + remix link draft</div>
                   </div>
                 </div>
                 <span className="export-item-tag">X</span>
+              </button>
+
+              <button
+                type="button"
+                className="export-item"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onCopyRemixUrl();
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Link2 size={16} />
+                  <div>
+                    <div className="export-item-title">Copy Remix Link</div>
+                    <div className="export-item-sub">Friends swap in their NFT in 1 click</div>
+                  </div>
+                </div>
+                <span className="export-item-tag">URL</span>
+              </button>
+
+              <div className="export-divider" />
+
+              <button
+                type="button"
+                className="export-item"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onExport('gif');
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Film size={16} />
+                  <div>
+                    <div className="export-item-title">Animated Sticker GIF</div>
+                    <div className="export-item-sub">Transparent looping GIF for X / Discord</div>
+                  </div>
+                </div>
+                <span className="export-item-tag">GIF</span>
+              </button>
+
+              <button
+                type="button"
+                className="export-item"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onExport('awebp');
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Sparkles size={16} />
+                  <div>
+                    <div className="export-item-title">Animated WebP Sticker</div>
+                    <div className="export-item-sub">Looping transparent WebP for chat</div>
+                  </div>
+                </div>
+                <span className="export-item-tag">AWEBP</span>
               </button>
 
               <div className="export-divider" />
@@ -227,6 +301,24 @@ export function TopBar({
               </button>
 
               <div className="export-divider" />
+
+              <button
+                type="button"
+                className="export-item"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenBots('telegram');
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Send size={16} />
+                  <div>
+                    <div className="export-item-title">Push Pack to Telegram</div>
+                    <div className="export-item-sub">Publish live t.me/addstickers link</div>
+                  </div>
+                </div>
+                <span className="export-item-tag">TG</span>
+              </button>
 
               <button
                 type="button"

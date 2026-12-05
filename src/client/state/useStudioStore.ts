@@ -3,6 +3,8 @@ import {
   DOODLE_CATALOG,
   STARTER_RECIPES,
   createSticker,
+  decodeRemixToken,
+  formatSignedPercent,
   generateNftMemePack,
   type DataSourceSpec,
   type DoodleKind,
@@ -16,7 +18,13 @@ import {
   type StickerShape,
   type StickerSpec,
 } from '../../shared/sticker';
-import { fetchHealth, resolveSources, type ApiHealthResponse } from '../lib/api';
+import {
+  fetchAutoMood,
+  fetchFloorBattle,
+  fetchHealth,
+  resolveSources,
+  type ApiHealthResponse,
+} from '../lib/api';
 
 export type BoxTab = 'nfts' | 'memes' | 'coins' | 'data' | 'style' | 'sheet';
 export type DeskMat = 'cobalt' | 'cream' | 'pink' | 'mint' | 'alpha' | 'dark';
@@ -261,10 +269,23 @@ export function createFreeformLayer(
   return { ...base, ...overrides } as StickerLayer;
 }
 
-export function useStudioStore() {
-  const initialSpec = STARTER_RECIPES[0]!.spec;
+function loadInitialSpecFromRemix(): { spec: StickerSpec; fromRemix: boolean } {
+  try {
+    if (typeof window !== 'undefined' && window.location.hash.startsWith('#s=')) {
+      const decoded = decodeRemixToken(window.location.hash);
+      if (decoded) return { spec: decoded, fromRemix: true };
+    }
+  } catch {
+    // ignore malformed hash
+  }
+  return { spec: STARTER_RECIPES[0]!.spec, fromRemix: false };
+}
 
-  const [spec, setSpecState] = useState<StickerSpec>(initialSpec);
+export function useStudioStore() {
+  const boot = useRef(loadInitialSpecFromRemix());
+
+  const [spec, setSpecState] = useState<StickerSpec>(boot.current.spec);
+  const [fromRemix, setFromRemix] = useState(boot.current.fromRemix);
   const [past, setPast] = useState<StickerSpec[]>([]);
   const [future, setFuture] = useState<StickerSpec[]>([]);
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
@@ -282,6 +303,7 @@ export function useStudioStore() {
   const [packName, setPackName] = useState('pudgy-meme-pack');
   const [packItems, setPackItems] = useState<PackEntry[]>(() => loadStoredPack());
   const [generatingPack, setGeneratingPack] = useState(false);
+  const [runningViral, setRunningViral] = useState(false);
   const [xp, setXp] = useState<number>(() => loadStoredXp());
   const [bursts, setBursts] = useState<SparkleBurst[]>([]);
   const [toast, setToast] = useState<string | null>(null);
@@ -328,6 +350,26 @@ export function useStudioStore() {
       .then(setHealth)
       .catch(() => setHealth(null));
   }, []);
+
+  useEffect(() => {
+    if (boot.current.fromRemix) {
+      showToast('Loaded shared Remix meme — swap any NFT to counter-meme! 🔥');
+    }
+    const onHashChange = () => {
+      if (!window.location.hash.startsWith('#s=')) return;
+      const decoded = decodeRemixToken(window.location.hash);
+      if (decoded) {
+        setSpecState(decoded);
+        setFromRemix(true);
+        setSelectedLayerId(null);
+        setTunerOpen(false);
+        triggerBurst(50, 50);
+        showToast('Loaded shared Remix meme — drop your NFT to counter-meme! 🔥');
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [showToast, triggerBurst]);
 
   const refreshSources = useCallback(async (sourcesToLoad: DataSourceSpec[]) => {
     if (sourcesToLoad.length === 0) {
@@ -625,6 +667,67 @@ export function useStudioStore() {
     [awardXp, commitSpec, showToast, triggerBurst],
   );
 
+  const runAutoMoodForNft = useCallback(
+    async (nftId: string) => {
+      setRunningViral(true);
+      try {
+        const result = await fetchAutoMood(nftId);
+        commitSpec(() => structuredClone(result.spec));
+        setResolvedSources((prev) => ({ ...prev, [`nft:${result.nft.id}`]: result.nft }));
+        setSelectedLayerId(null);
+        setTunerOpen(false);
+        setFromRemix(false);
+        triggerBurst(50, 48);
+        awardXp(20);
+        showToast(
+          `${result.mood.emoji} ${result.mood.label} (${formatSignedPercent(result.change24h)} 24h) — Vibe Synced! +20 XP`,
+        );
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Auto-Mood failed for that NFT');
+      } finally {
+        setRunningViral(false);
+      }
+    },
+    [awardXp, commitSpec, showToast, triggerBurst],
+  );
+
+  const runFloorBattle = useCallback(
+    async (leftId: string, rightId: string) => {
+      setRunningViral(true);
+      try {
+        const battle = await fetchFloorBattle(leftId, rightId);
+        commitSpec(() => structuredClone(battle.spec));
+        setResolvedSources((prev) => ({
+          ...prev,
+          [`nft:${battle.left.id}`]: battle.left,
+          [`nft:${battle.right.id}`]: battle.right,
+        }));
+        setSelectedLayerId(null);
+        setTunerOpen(false);
+        setFromRemix(false);
+        triggerBurst(50, 46);
+        awardXp(35);
+        showToast(`⚔️ ${battle.headline} ${battle.left.name} vs ${battle.right.name}! +35 XP`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Could not start Floor Battle');
+      } finally {
+        setRunningViral(false);
+      }
+    },
+    [awardXp, commitSpec, showToast, triggerBurst],
+  );
+
+  const loadSpecDirectly = useCallback(
+    (nextSpec: StickerSpec, message?: string) => {
+      commitSpec(() => structuredClone(nextSpec));
+      setSelectedLayerId(null);
+      setTunerOpen(false);
+      triggerBurst(50, 50);
+      if (message) showToast(message);
+    },
+    [commitSpec, showToast, triggerBurst],
+  );
+
   const updateLayer = useCallback(
     (id: string, patch: Record<string, unknown>) => {
       commitSpec((prev) => ({
@@ -902,6 +1005,12 @@ export function useStudioStore() {
     ensureSourceAndDrop,
     generateMemePackForNft,
     generatingPack,
+    runAutoMoodForNft,
+    runFloorBattle,
+    runningViral,
+    loadSpecDirectly,
+    fromRemix,
+    dismissRemixBanner: () => setFromRemix(false),
     snapshotHistory,
     updateLayerLive,
     updateLayer,
