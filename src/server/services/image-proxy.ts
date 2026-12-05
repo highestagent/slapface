@@ -4,7 +4,14 @@ const ALLOWED_IMAGE_HOSTS = new Set([
   'coin-images.coingecko.com',
   'assets.coingecko.com',
   'www.coingecko.com',
+  'static.coingecko.com',
+  'images.coingecko.com',
 ]);
+
+function isAllowedHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return ALLOWED_IMAGE_HOSTS.has(lower) || lower.endsWith('.coingecko.com');
+}
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const IMAGE_TTL_MS = 15 * 60_000;
@@ -46,7 +53,7 @@ export function validateAllowedImageUrl(rawUrl: string): URL {
     );
   }
 
-  if (!ALLOWED_IMAGE_HOSTS.has(parsed.hostname.toLowerCase())) {
+  if (!isAllowedHost(parsed.hostname)) {
     throw new ImageProxyError(
       403,
       'IMAGE_HOST_NOT_ALLOWED',

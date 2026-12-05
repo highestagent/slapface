@@ -173,7 +173,7 @@ describe('CoinGeckoClient', () => {
 
 describe('rasterizer and pack exporter', () => {
   it('renders transparent 512x512 PNG and WebP stickers and packages a valid ZIP', async () => {
-    const recipe = STARTER_RECIPES[0]!;
+    const recipe = STARTER_RECIPES.find((r) => r.id === 'btc-moon-pack')!;
     const svg = renderStickerSvg(recipe.spec, SAMPLE_SOURCES, { size: 512 });
 
     const png = await rasterizeStickerSvg(svg, 'png', 512);

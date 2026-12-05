@@ -232,6 +232,24 @@ describe('GeckoStamp REST API (/api/v1)', () => {
     expect(Object.keys(zipEntries).sort()).toEqual(['01-btc-pudgy-composable.webp', 'pack.json']);
   });
 
+  it('generates a 6-sticker viral NFT meme pack via GET /api/v1/stickers/meme-pack/:nftId', async () => {
+    const app = buildTestApp();
+    const jsonRes = await app.request('/api/v1/stickers/meme-pack/pudgy-penguins');
+    expect(jsonRes.status).toBe(200);
+    const jsonBody = await jsonRes.json();
+    expect(jsonBody.count).toBe(6);
+    expect(jsonBody.stickers).toHaveLength(6);
+
+    const zipRes = await app.request(
+      '/api/v1/stickers/meme-pack/pudgy-penguins?download=zip&format=webp',
+    );
+    expect(zipRes.status).toBe(200);
+    expect(zipRes.headers.get('content-type')).toBe('application/zip');
+    const entries = Object.keys(unzipSync(new Uint8Array(await zipRes.arrayBuffer())));
+    expect(entries).toContain('pack.json');
+    expect(entries.filter((f) => f.endsWith('.webp'))).toHaveLength(6);
+  });
+
   it('returns structured error envelopes on invalid payloads and blocked image hosts', async () => {
     const app = buildTestApp();
 

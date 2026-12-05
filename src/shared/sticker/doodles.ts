@@ -1,12 +1,19 @@
 export const DOODLE_KINDS = [
+  'laser-eyes',
+  'shades',
+  'tears',
+  'crown',
+  'clown-nose',
+  'sweat',
+  'anger',
+  'question',
+  'money-wings',
   'gecko',
   'sparkles',
-  'crown',
   'rocket',
   'heart',
   'diamond',
   'flame',
-  'shades',
   'rainbow',
   'moon',
   'bolt',
@@ -18,32 +25,232 @@ export type DoodleKind = (typeof DOODLE_KINDS)[number];
 export interface DoodleMeta {
   kind: DoodleKind;
   label: string;
+  category: 'meme-prop' | 'charm';
   defaultColor: string;
   defaultSize: number;
 }
 
 export const DOODLE_CATALOG: DoodleMeta[] = [
-  { kind: 'gecko', label: 'Gecko Buddy', defaultColor: '#4ADE80', defaultSize: 96 },
-  { kind: 'sparkles', label: 'Sparkles', defaultColor: '#FFD43B', defaultSize: 78 },
-  { kind: 'crown', label: 'King Crown', defaultColor: '#FFD43B', defaultSize: 82 },
-  { kind: 'rocket', label: 'Moon Rocket', defaultColor: '#FF6B9D', defaultSize: 88 },
-  { kind: 'heart', label: 'Candy Heart', defaultColor: '#FF5C93', defaultSize: 74 },
-  { kind: 'diamond', label: 'Diamond', defaultColor: '#38BDF8', defaultSize: 80 },
-  { kind: 'flame', label: 'Cozy Flame', defaultColor: '#FF8A3D', defaultSize: 80 },
-  { kind: 'shades', label: 'Cool Shades', defaultColor: '#23202A', defaultSize: 92 },
-  { kind: 'rainbow', label: 'Pastel Arc', defaultColor: '#FF8FAB', defaultSize: 102 },
-  { kind: 'moon', label: 'Sleepy Moon', defaultColor: '#FFE066', defaultSize: 82 },
-  { kind: 'bolt', label: 'Zap Bolt', defaultColor: '#FFD43B', defaultSize: 74 },
-  { kind: 'starburst', label: 'Pop Star', defaultColor: '#A855F7', defaultSize: 82 },
+  // Drag-on NFT Meme Face Props & Reaction Accents
+  {
+    kind: 'laser-eyes',
+    label: 'Laser Eyes',
+    category: 'meme-prop',
+    defaultColor: '#FF2A55',
+    defaultSize: 124,
+  },
+  {
+    kind: 'shades',
+    label: 'Deal Shades',
+    category: 'meme-prop',
+    defaultColor: '#23202A',
+    defaultSize: 98,
+  },
+  {
+    kind: 'tears',
+    label: 'Cope Tears',
+    category: 'meme-prop',
+    defaultColor: '#38BDF8',
+    defaultSize: 108,
+  },
+  {
+    kind: 'crown',
+    label: 'Whale Crown',
+    category: 'meme-prop',
+    defaultColor: '#FFD43B',
+    defaultSize: 84,
+  },
+  {
+    kind: 'clown-nose',
+    label: 'Clown Nose',
+    category: 'meme-prop',
+    defaultColor: '#FF3B3B',
+    defaultSize: 56,
+  },
+  {
+    kind: 'sweat',
+    label: 'Sweat Drop',
+    category: 'meme-prop',
+    defaultColor: '#60A5FA',
+    defaultSize: 64,
+  },
+  {
+    kind: 'anger',
+    label: 'Pop Vein',
+    category: 'meme-prop',
+    defaultColor: '#FF4D6D',
+    defaultSize: 64,
+  },
+  {
+    kind: 'question',
+    label: 'Wen ???',
+    category: 'meme-prop',
+    defaultColor: '#FFD43B',
+    defaultSize: 82,
+  },
+  {
+    kind: 'money-wings',
+    label: 'Cash Wings',
+    category: 'meme-prop',
+    defaultColor: '#4ADE80',
+    defaultSize: 104,
+  },
+  // Cute Vinyl Sticker Pack Charms
+  {
+    kind: 'gecko',
+    label: 'Gecko Buddy',
+    category: 'charm',
+    defaultColor: '#4ADE80',
+    defaultSize: 96,
+  },
+  {
+    kind: 'sparkles',
+    label: 'Sparkles',
+    category: 'charm',
+    defaultColor: '#FFD43B',
+    defaultSize: 78,
+  },
+  {
+    kind: 'rocket',
+    label: 'Moon Rocket',
+    category: 'charm',
+    defaultColor: '#FF6B9D',
+    defaultSize: 88,
+  },
+  {
+    kind: 'heart',
+    label: 'Candy Heart',
+    category: 'charm',
+    defaultColor: '#FF5C93',
+    defaultSize: 74,
+  },
+  {
+    kind: 'diamond',
+    label: 'Diamond',
+    category: 'charm',
+    defaultColor: '#38BDF8',
+    defaultSize: 80,
+  },
+  {
+    kind: 'flame',
+    label: 'Cozy Flame',
+    category: 'charm',
+    defaultColor: '#FF8A3D',
+    defaultSize: 80,
+  },
+  {
+    kind: 'rainbow',
+    label: 'Pastel Arc',
+    category: 'charm',
+    defaultColor: '#FF8FAB',
+    defaultSize: 102,
+  },
+  {
+    kind: 'moon',
+    label: 'Sleepy Moon',
+    category: 'charm',
+    defaultColor: '#FFE066',
+    defaultSize: 82,
+  },
+  { kind: 'bolt', label: 'Zap Bolt', category: 'charm', defaultColor: '#FFD43B', defaultSize: 74 },
+  {
+    kind: 'starburst',
+    label: 'Pop Star',
+    category: 'charm',
+    defaultColor: '#A855F7',
+    defaultSize: 82,
+  },
 ];
 
 const INK = '#23202A';
 
 /**
- * Renders a hand-crafted kawaii/vinyl vector charm centered around (0, 0) in a 100x100 local box.
+ * Renders a hand-crafted NFT meme prop or kawaii vinyl charm centered around (0, 0) in a 100x100 box.
  */
 export function renderDoodleInnerSvg(kind: DoodleKind, accentOverride?: string): string {
   switch (kind) {
+    case 'laser-eyes': {
+      const beam = accentOverride ?? '#FF2A55';
+      return `<g>
+        <path d="M -22 0 L -48 -12 L -48 12 Z" fill="${beam}" opacity="0.55" />
+        <path d="M 22 0 L 48 -14 L 48 14 Z" fill="${beam}" opacity="0.55" />
+        <polygon points="-20,-5 48,-24 48,-6 -20,4" fill="${beam}" opacity="0.88" />
+        <polygon points="20,-5 48,-16 48,14 20,5" fill="${beam}" opacity="0.92" />
+        <polygon points="-20,-2 48,-17 48,-11 -20,1" fill="#FFF0F5" />
+        <polygon points="20,-2 48,-8 48,6 20,2" fill="#FFF0F5" />
+        <circle cx="-22" cy="0" r="13" fill="${beam}" opacity="0.4" />
+        <circle cx="22" cy="0" r="13" fill="${beam}" opacity="0.4" />
+        <path d="M -22 -14 L -18 -3 L -7 0 L -18 3 L -22 14 L -26 3 L -37 0 L -26 -3 Z" fill="#FFFFFF" stroke="${beam}" stroke-width="2.2" />
+        <path d="M 22 -14 L 26 -3 L 37 0 L 26 3 L 22 14 L 18 3 L 7 0 L 18 -3 Z" fill="#FFFFFF" stroke="${beam}" stroke-width="2.2" />
+      </g>`;
+    }
+
+    case 'tears': {
+      const water = accentOverride ?? '#38BDF8';
+      return `<g stroke="${INK}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M -30 -20 C -36 0 -38 22 -30 34 C -24 40 -14 38 -14 28 C -14 14 -16 -4 -20 -20 Z" fill="${water}" />
+        <path d="M 20 -20 C 16 -4 14 14 14 28 C 14 38 24 40 30 34 C 38 22 36 0 30 -20 Z" fill="${water}" />
+        <path d="M -27 -8 L -28 20" stroke="#FFFFFF" stroke-width="3.2" opacity="0.85" />
+        <path d="M 24 -8 L 25 20" stroke="#FFFFFF" stroke-width="3.2" opacity="0.85" />
+        <circle cx="-40" cy="24" r="5" fill="#BAE6FD" />
+        <circle cx="40" cy="24" r="5" fill="#BAE6FD" />
+      </g>`;
+    }
+
+    case 'clown-nose': {
+      const red = accentOverride ?? '#FF3B3B';
+      return `<g stroke="${INK}" stroke-width="3.8">
+        <circle cx="0" cy="0" r="32" fill="${red}" />
+        <ellipse cx="-10" cy="-12" rx="9" ry="6" transform="rotate(-24 -10 -12)" fill="#FFFFFF" stroke="none" opacity="0.88" />
+        <circle cx="10" cy="14" r="4" fill="#FFA8A8" stroke="none" opacity="0.65" />
+      </g>`;
+    }
+
+    case 'sweat': {
+      const drop = accentOverride ?? '#60A5FA';
+      return `<g stroke="${INK}" stroke-width="3.6" stroke-linejoin="round">
+        <path d="M 0 -38 C 14 -14 28 2 28 16 C 28 32 16 42 0 42 C -16 42 -28 32 -28 16 C -28 2 -14 -14 0 -38 Z" fill="${drop}" />
+        <path d="M -11 10 C -13 20 -8 28 -2 30" fill="none" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round" opacity="0.9" />
+        <circle cx="-10" cy="-2" r="3" fill="#FFFFFF" stroke="none" opacity="0.85" />
+      </g>`;
+    }
+
+    case 'anger': {
+      const red = accentOverride ?? '#FF4D6D';
+      return `<g fill="none" stroke="${INK}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M -32 -8 Q -12 -8 -12 -32" />
+        <path d="M 32 -8 Q 12 -8 12 -32" />
+        <path d="M -32 8 Q -12 8 -12 32" />
+        <path d="M 32 8 Q 12 8 12 32" />
+        <g stroke="${red}" stroke-width="4.5">
+          <path d="M -32 -8 Q -12 -8 -12 -32" />
+          <path d="M 32 -8 Q 12 -8 12 -32" />
+          <path d="M -32 8 Q -12 8 -12 32" />
+          <path d="M 32 8 Q 12 8 12 32" />
+        </g>
+      </g>`;
+    }
+
+    case 'question': {
+      const yellow = accentOverride ?? '#FFD43B';
+      return `<g font-family="'Fredoka', sans-serif" font-weight="700" stroke="${INK}" stroke-width="6" stroke-linejoin="round" paint-order="stroke">
+        <text x="-22" y="16" text-anchor="middle" font-size="44" transform="rotate(-14 -22 8)" fill="${yellow}">?</text>
+        <text x="6" y="10" text-anchor="middle" font-size="52" transform="rotate(4 6 0)" fill="#FF5C93">?</text>
+        <text x="32" y="22" text-anchor="middle" font-size="38" transform="rotate(16 32 14)" fill="#38BDF8">?</text>
+      </g>`;
+    }
+
+    case 'money-wings': {
+      const bill = accentOverride ?? '#4ADE80';
+      return `<g stroke="${INK}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M -22 -4 C -38 -22 -48 -14 -44 0 C -48 8 -40 16 -28 12 Z" fill="#FFFFFF" />
+        <path d="M 22 -4 C 38 -22 48 -14 44 0 C 48 8 40 16 28 12 Z" fill="#FFFFFF" />
+        <rect x="-26" y="-16" width="52" height="32" rx="7" fill="${bill}" />
+        <rect x="-20" y="-10" width="40" height="20" rx="4" fill="#BBF7D0" stroke-width="2" />
+        <text x="0" y="6" text-anchor="middle" font-family="'Fredoka', sans-serif" font-weight="700" font-size="18" fill="${INK}" stroke="none">$</text>
+      </g>`;
+    }
+
     case 'gecko': {
       const skin = accentOverride ?? '#5CE083';
       return `<g stroke="${INK}" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">

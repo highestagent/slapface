@@ -1221,7 +1221,12 @@ export function renderStickerSvg(
     : '';
 
   const attributionMarkup = spec.shell.showAttribution
-    ? `<text x="256" y="${geom.attributionY}" text-anchor="middle" font-family="${FONT_MONO}" font-weight="700" font-size="9.5" letter-spacing="0.08em" fill="${palette.inkMuted}" opacity="0.78">POWERED BY COINGECKO</text>`
+    ? geom.isFreeform
+      ? `<g opacity="0.92">
+          <rect x="176" y="455" width="160" height="20" rx="10" fill="#FFFFFF" stroke="${INK_STROKE}" stroke-width="1.8" />
+          <text x="256" y="468.5" text-anchor="middle" font-family="${FONT_MONO}" font-weight="700" font-size="9" letter-spacing="0.06em" fill="${INK_STROKE}">POWERED BY COINGECKO</text>
+        </g>`
+      : `<text x="256" y="${geom.attributionY}" text-anchor="middle" font-family="${FONT_MONO}" font-weight="700" font-size="9.5" letter-spacing="0.08em" fill="${palette.inkMuted}" opacity="0.82">POWERED BY COINGECKO</text>`
     : '';
 
   // FREEFORM DRAG-AND-DROP CANVAS RENDERING
@@ -1293,8 +1298,8 @@ export function renderStickerSvg(
       ${renderedLayers.join('\n      ')}
       ${attributionMarkup}
     </g>
-    ${finishOverlay}
   </g>
+  ${finishOverlay}
   ${guidesMarkup}
 </svg>`;
   }

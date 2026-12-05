@@ -7,6 +7,7 @@ import {
   buildQuickStickerSpec,
   dataSourceSpecSchema,
   exportFormatSchema,
+  generateNftMemePack,
   packExportRequestSchema,
   renderRequestSchema,
   renderStickerSvg,
@@ -131,6 +132,54 @@ export function createStickerRoutes(coingecko: CoinGeckoClient, imageProxy: Imag
         'X-Sticker-Dimensions': `${parsed.size}x${parsed.size}`,
         'X-Data-Sources': parsed.spec.sources.map((s) => s.sourceId).join(','),
       },
+    });
+  });
+
+  router.get('/stickers/meme-pack/:nftId', async (c) => {
+    const nftId = c.req.param('nftId').trim().toLowerCase();
+    const download = c.req.query('download');
+    const formatRaw = (c.req.query('format') ?? 'webp').toLowerCase();
+    const sizeParam = Number(c.req.query('size') ?? 512);
+    const size = Number.isFinite(sizeParam)
+      ? Math.min(1024, Math.max(128, Math.round(sizeParam)))
+      : 512;
+
+    const nft = await coingecko.getNftById(nftId);
+    const stickers = generateNftMemePack(nft.id, nft.name);
+
+    if (download === 'zip') {
+      const packFmt =
+        formatRaw === 'png' || formatRaw === 'svg' || formatRaw === 'all' ? formatRaw : 'webp';
+      const resolved = await resolveStickerSources(
+        [{ sourceId: `nft:${nft.id}`, kind: 'nft', id: nft.id }],
+        coingecko,
+        imageProxy,
+        { inlineImages: true },
+      );
+      const renderedItems = stickers.map((spec) => ({
+        spec,
+        svg: renderStickerSvg(spec, resolved, { size, includeGuides: false }),
+      }));
+      const zipBuffer = await buildStickerPackZip({
+        name: `${nft.id}-meme-pack`,
+        format: packFmt,
+        size,
+        items: renderedItems,
+      });
+      return new Response(new Uint8Array(zipBuffer), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/zip',
+          'Content-Disposition': `attachment; filename="${slugifyFilename(nft.id)}-meme-pack.zip"`,
+          'X-Pack-Count': String(stickers.length),
+        },
+      });
+    }
+
+    return c.json({
+      nft,
+      count: stickers.length,
+      stickers,
     });
   });
 

@@ -230,9 +230,9 @@ describe('SVG sticker renderer', () => {
     expect(pulseSvg).toContain('72/100');
     expect(pulseSvg).toContain('55.2%');
 
-    const nftRecipe = STARTER_RECIPES.find((r) => r.id === 'nft-floor-flex')!;
+    const nftRecipe = STARTER_RECIPES.find((r) => r.id === 'pudgy-sweep-meme')!;
     const nftSvg = renderStickerSvg(nftRecipe.spec, MOCK_SOURCES);
-    expect(nftSvg).toContain('SO CUTE!');
+    expect(nftSvg).toContain('SWEEP IT!');
     expect(nftSvg).toContain('11');
     expect(nftSvg).toContain('.45');
     expect(nftSvg).toContain('ETH');
