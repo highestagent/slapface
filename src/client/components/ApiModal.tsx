@@ -189,37 +189,38 @@ export function ApiModal({ spec, onClose }: ApiModalProps) {
           <div
             style={{
               display: 'flex',
+              flexWrap: 'wrap',
               alignItems: 'center',
               justifyContent: 'space-between',
-              gap: 12,
+              gap: 10,
             }}
           >
-            <div className="segmented" style={{ width: 396 }}>
+            <div className="segmented" style={{ flex: '1 1 260px', maxWidth: 400, minWidth: 0 }}>
               <button
                 type="button"
                 className={`seg-btn ${tab === 'quick' ? 'active' : ''}`}
                 onClick={() => setTab('quick')}
               >
-                Quick GET URL
+                Quick GET
               </button>
               <button
                 type="button"
                 className={`seg-btn ${tab === 'post' ? 'active' : ''}`}
                 onClick={() => setTab('post')}
               >
-                Full POST JSON
+                POST JSON
               </button>
               <button
                 type="button"
                 className={`seg-btn ${tab === 'ts' ? 'active' : ''}`}
                 onClick={() => setTab('ts')}
               >
-                TypeScript Builder
+                TypeScript
               </button>
             </div>
 
-            <div className="segmented" style={{ width: 170 }}>
-              {(['webp', 'png', 'svg'] as const).map((fmt) => (
+            <div className="segmented" style={{ flex: '0 1 200px', minWidth: 170 }}>
+              {(['webp', 'png', 'gif', 'svg'] as const).map((fmt) => (
                 <button
                   key={fmt}
                   type="button"

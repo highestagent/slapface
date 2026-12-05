@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Coins, Crown, FolderHeart, Palette, Smile, Sparkles } from 'lucide-react';
 import {
   buildRemixUrl,
   type ExportFormat,
   type ResolvedCoinData,
   type ResolvedTrendingItem,
 } from '../shared/sticker';
-import { ApiModal } from './components/ApiModal';
-import { BotDeployModal } from './components/BotDeployModal';
 import { StickerBox } from './components/StickerBox';
 import { StickerCanvas } from './components/StickerCanvas';
 import { TopBar } from './components/TopBar';
@@ -16,28 +15,63 @@ import {
   renderStickerDownload,
   triggerBlobDownload,
 } from './lib/api';
-import { useStudioStore, type DragDropPayload } from './state/useStudioStore';
+import { useStudioStore, type BoxTab, type DragDropPayload } from './state/useStudioStore';
+
+const ApiModal = lazy(() => import('./components/ApiModal').then((m) => ({ default: m.ApiModal })));
+const BotDeployModal = lazy(() =>
+  import('./components/BotDeployModal').then((m) => ({ default: m.BotDeployModal })),
+);
+
+const MOBILE_NAV_ITEMS: Array<{ id: BoxTab; label: string; icon: typeof Crown }> = [
+  { id: 'nfts', label: 'NFTs', icon: Crown },
+  { id: 'memes', label: 'Memes', icon: Smile },
+  { id: 'coins', label: 'Coins', icon: Coins },
+  { id: 'data', label: 'Data', icon: Sparkles },
+  { id: 'style', label: 'Style', icon: Palette },
+  { id: 'sheet', label: 'Pack', icon: FolderHeart },
+];
 
 export function App() {
   const studio = useStudioStore();
   const [exporting, setExporting] = useState(false);
   const [apiModalOpen, setApiModalOpen] = useState(false);
   const [botModalTab, setBotModalTab] = useState<'telegram' | 'discord' | 'test' | null>(null);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
   const [vsCurrency, setVsCurrency] = useState('usd');
   const [topCoins, setTopCoins] = useState<ResolvedCoinData[]>([]);
   const [trendingNfts, setTrendingNfts] = useState<ResolvedTrendingItem[]>([]);
+  const loadedCoinsCurrencyRef = useRef<string | null>(null);
+  const trendingRequestedRef = useRef(false);
 
-  useEffect(() => {
-    fetchTopCoins(vsCurrency, 12)
+  const ensureTopCoins = useCallback((currency: string) => {
+    if (loadedCoinsCurrencyRef.current === currency) return;
+    loadedCoinsCurrencyRef.current = currency;
+    fetchTopCoins(currency, 12)
       .then(setTopCoins)
-      .catch(() => setTopCoins([]));
-  }, [vsCurrency]);
+      .catch(() => {
+        loadedCoinsCurrencyRef.current = null;
+        setTopCoins([]);
+      });
+  }, []);
 
-  useEffect(() => {
+  const ensureTrendingNfts = useCallback(() => {
+    if (trendingRequestedRef.current) return;
+    trendingRequestedRef.current = true;
     fetchTrending()
       .then((res) => setTrendingNfts(res.nfts))
-      .catch(() => setTrendingNfts([]));
+      .catch(() => {
+        trendingRequestedRef.current = false;
+        setTrendingNfts([]);
+      });
   }, []);
+
+  // Defer topCoins network request until user visits the Coins tab
+  useEffect(() => {
+    if (studio.activeTab === 'coins') {
+      ensureTopCoins(vsCurrency);
+    }
+  }, [ensureTopCoins, studio.activeTab, vsCurrency]);
 
   const handleExport = useCallback(
     async (format: ExportFormat) => {
@@ -121,8 +155,37 @@ export function App() {
       const jitterX = Math.round((Math.random() - 0.5) * 90);
       const jitterY = Math.round((Math.random() - 0.5) * 90);
       studio.ensureSourceAndDrop(payload, { x: 256 + jitterX, y: 244 + jitterY });
+      setMobileDrawerOpen(false);
     },
     [studio],
+  );
+
+  const handleAutoMood = useCallback(
+    (id: string) => {
+      setMobileDrawerOpen(false);
+      void studio.runAutoMoodForNft(id);
+    },
+    [studio],
+  );
+
+  const handleFloorBattle = useCallback(
+    (leftId: string, rightId: string) => {
+      setMobileDrawerOpen(false);
+      void studio.runFloorBattle(leftId, rightId);
+    },
+    [studio],
+  );
+
+  const handleMobileTabTap = useCallback(
+    (tab: BoxTab) => {
+      if (mobileDrawerOpen && studio.activeTab === tab) {
+        setMobileDrawerOpen(false);
+      } else {
+        studio.setActiveTab(tab);
+        setMobileDrawerOpen(true);
+      }
+    },
+    [mobileDrawerOpen, studio],
   );
 
   useEffect(() => {
@@ -130,6 +193,7 @@ export function App() {
       if (event.key === 'Escape') {
         if (apiModalOpen) setApiModalOpen(false);
         else if (botModalTab) setBotModalTab(null);
+        else if (mobileDrawerOpen) setMobileDrawerOpen(false);
         else {
           studio.setSelectedLayerId(null);
           studio.setTunerOpen(false);
@@ -174,7 +238,7 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [apiModalOpen, botModalTab, handleExport, studio]);
+  }, [apiModalOpen, botModalTab, handleExport, mobileDrawerOpen, studio]);
 
   return (
     <div className="desk-root">
@@ -185,10 +249,22 @@ export function App() {
         packCount={studio.packItems.length}
         crafterRank={studio.crafterRank}
         exporting={exporting}
-        onOpenSheet={() => studio.setActiveTab('sheet')}
-        onSurpriseMe={() => studio.surpriseMe(topCoins)}
-        onOpenBots={(tab = 'telegram') => setBotModalTab(tab)}
-        onOpenApi={() => setApiModalOpen(true)}
+        onOpenSheet={() => {
+          studio.setActiveTab('sheet');
+          setMobileDrawerOpen(true);
+        }}
+        onSurpriseMe={() => {
+          setMobileDrawerOpen(false);
+          studio.surpriseMe(topCoins);
+        }}
+        onOpenBots={(tab = 'telegram') => {
+          setMobileDrawerOpen(false);
+          setBotModalTab(tab);
+        }}
+        onOpenApi={() => {
+          setMobileDrawerOpen(false);
+          setApiModalOpen(true);
+        }}
         onExport={handleExport}
         onCopyPng={() => void handleCopyPng()}
         onCopyRemixUrl={() => void handleCopyRemixUrl()}
@@ -197,6 +273,14 @@ export function App() {
       />
 
       <div className="desk-body">
+        {mobileDrawerOpen && (
+          <div
+            className="mobile-sheet-backdrop"
+            aria-hidden="true"
+            onClick={() => setMobileDrawerOpen(false)}
+          />
+        )}
+
         <StickerBox
           activeTab={studio.activeTab}
           onSelectTab={studio.setActiveTab}
@@ -210,19 +294,31 @@ export function App() {
           onQuickAdd={handleQuickAdd}
           onGenerateNftPack={(id, name) => void studio.generateMemePackForNft(id, name)}
           generatingPack={studio.generatingPack}
-          onAutoMoodNft={(id) => void studio.runAutoMoodForNft(id)}
-          onFloorBattle={(leftId, rightId) => void studio.runFloorBattle(leftId, rightId)}
+          onAutoMoodNft={handleAutoMood}
+          onFloorBattle={handleFloorBattle}
           runningViral={studio.runningViral}
-          onOpenTelegramPublish={() => setBotModalTab('telegram')}
-          onApplyRecipe={studio.applyRecipe}
+          onOpenTelegramPublish={() => {
+            setMobileDrawerOpen(false);
+            setBotModalTab('telegram');
+          }}
+          onApplyRecipe={(recipe) => {
+            studio.applyRecipe(recipe);
+            setMobileDrawerOpen(false);
+          }}
           packName={studio.packName}
           packItems={studio.packItems}
           onChangePackName={studio.setPackName}
           onAddCurrentToPack={studio.addCurrentToPack}
           onRemovePackItem={studio.removeFromPack}
-          onLoadPackItem={studio.loadFromPack}
+          onLoadPackItem={(entry) => {
+            studio.loadFromPack(entry);
+            setMobileDrawerOpen(false);
+          }}
           onNotify={studio.showToast}
           sourceError={studio.sourceError}
+          mobileOpen={mobileDrawerOpen}
+          onCloseMobile={() => setMobileDrawerOpen(false)}
+          onNeedTrending={ensureTrendingNfts}
         />
 
         <StickerCanvas
@@ -263,19 +359,46 @@ export function App() {
         />
       </div>
 
-      {apiModalOpen && <ApiModal spec={studio.spec} onClose={() => setApiModalOpen(false)} />}
+      {/* Mobile Bottom Navigation Bar (visible <= 860px) */}
+      <nav className="mobile-bottom-nav" aria-label="Sticker studio tabs">
+        {MOBILE_NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const isActive = mobileDrawerOpen && studio.activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={`mobile-nav-btn ${isActive ? 'active' : ''}`}
+              aria-expanded={isActive}
+              onClick={() => handleMobileTabTap(item.id)}
+            >
+              <span className="mobile-nav-icon-wrap">
+                <Icon size={18} aria-hidden="true" />
+                {item.id === 'sheet' && studio.packItems.length > 0 && (
+                  <span className="mobile-nav-badge">{studio.packItems.length}</span>
+                )}
+              </span>
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
-      {botModalTab && (
-        <BotDeployModal
-          packName={studio.packName}
-          packSpecs={studio.packItems.map((i) => i.spec)}
-          currentSpec={studio.spec}
-          initialTab={botModalTab}
-          onLoadSpec={studio.loadSpecDirectly}
-          onNotify={studio.showToast}
-          onClose={() => setBotModalTab(null)}
-        />
-      )}
+      <Suspense fallback={null}>
+        {apiModalOpen && <ApiModal spec={studio.spec} onClose={() => setApiModalOpen(false)} />}
+
+        {botModalTab && (
+          <BotDeployModal
+            packName={studio.packName}
+            packSpecs={studio.packItems.map((i) => i.spec)}
+            currentSpec={studio.spec}
+            initialTab={botModalTab}
+            onLoadSpec={studio.loadSpecDirectly}
+            onNotify={studio.showToast}
+            onClose={() => setBotModalTab(null)}
+          />
+        )}
+      </Suspense>
 
       {studio.toast && <div className="play-toast">{studio.toast}</div>}
     </div>

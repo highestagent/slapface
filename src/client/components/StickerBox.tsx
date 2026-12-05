@@ -1,7 +1,8 @@
-import { useEffect, useState, type DragEvent } from 'react';
+import { memo, useEffect, useState, type DragEvent } from 'react';
 import {
   Activity,
   BarChart3,
+  ChevronDown,
   Coins,
   Crown,
   DollarSign,
@@ -84,7 +85,19 @@ interface StickerBoxProps {
   onLoadPackItem: (entry: PackEntry) => void;
   onNotify: (msg: string) => void;
   sourceError: string | null;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
+  onNeedTrending?: () => void;
 }
+
+const TAB_SHEET_TITLES: Record<BoxTab, string> = {
+  nfts: 'NFT Collections & Battles',
+  memes: 'Viral Meme Props & Captions',
+  coins: 'Coins & Onchain DEX',
+  data: 'Live CoinGecko Widgets',
+  style: 'Shapes, Motion & Palettes',
+  sheet: 'Meme Sticker Pack',
+};
 
 const NFT_CHAIN_FILTERS: Array<{ id: string; label: string }> = [
   { id: '', label: 'All' },
@@ -212,10 +225,21 @@ function NftThumb({
     );
   }
 
-  return <img src={src} alt="" className={cls} loading="lazy" onError={() => setFailed(true)} />;
+  return (
+    <img
+      src={src}
+      alt=""
+      width={large ? 52 : 42}
+      height={large ? 52 : 42}
+      decoding="async"
+      className={cls}
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
+  );
 }
 
-export function StickerBox({
+export const StickerBox = memo(function StickerBox({
   activeTab,
   onSelectTab,
   activeSources,
@@ -241,6 +265,9 @@ export function StickerBox({
   onLoadPackItem,
   onNotify,
   sourceError,
+  mobileOpen = false,
+  onCloseMobile,
+  onNeedTrending,
 }: StickerBoxProps) {
   const [nftQuery, setNftQuery] = useState('');
   const [nftSearch, setNftSearch] = useState<SearchResponse | null>(null);
@@ -290,7 +317,11 @@ export function StickerBox({
   }, [nftQuery]);
 
   useEffect(() => {
-    if (nftFeedMode === 'trending' || nftFeedMode === 'vs') return;
+    if (nftFeedMode === 'trending') {
+      onNeedTrending?.();
+      return;
+    }
+    if (nftFeedMode === 'vs') return;
     let cancelled = false;
     const order = nftFeedMode === 'hot-vol' ? 'h24_volume_usd_desc' : 'market_cap_usd_desc';
     setLoadingMarkets(true);
@@ -318,7 +349,7 @@ export function StickerBox({
     return () => {
       cancelled = true;
     };
-  }, [nftFeedMode, nftChain]);
+  }, [nftFeedMode, nftChain, onNeedTrending]);
 
   const handleLoadMoreNfts = async () => {
     if (loadingMoreNfts || !hasMoreNfts) return;
@@ -392,7 +423,26 @@ export function StickerBox({
   const cuteCharms = DOODLE_CATALOG.filter((d) => d.category === 'charm');
 
   return (
-    <aside className="sticker-box" aria-label="Peel-off NFT meme sticker box">
+    <aside
+      className={`sticker-box ${mobileOpen ? 'mobile-open' : ''}`}
+      aria-label="Peel-off NFT meme sticker box"
+    >
+      <div className="mobile-sheet-head">
+        <div className="mobile-sheet-handle" aria-hidden="true" />
+        <div className="mobile-sheet-title-row">
+          <span className="mobile-sheet-title">{TAB_SHEET_TITLES[activeTab]}</span>
+          <button
+            type="button"
+            className="mini-pill-btn mobile-sheet-close"
+            onClick={onCloseMobile}
+            aria-label="Close sticker tray"
+          >
+            <ChevronDown size={14} aria-hidden="true" />
+            <span>Done</span>
+          </button>
+        </div>
+      </div>
+
       <nav className="box-tabs" style={{ gridTemplateColumns: 'repeat(6, 1fr)' }}>
         <button
           type="button"
@@ -1097,6 +1147,10 @@ export function StickerBox({
                         <img
                           src={proxiedImage(coin.imageUrl) ?? ''}
                           alt=""
+                          width={42}
+                          height={42}
+                          loading="lazy"
+                          decoding="async"
                           className="peel-tile-avatar"
                         />
                       )}
@@ -1128,6 +1182,10 @@ export function StickerBox({
                         <img
                           src={proxiedImage(coin.imageUrl) ?? ''}
                           alt=""
+                          width={42}
+                          height={42}
+                          loading="lazy"
+                          decoding="async"
                           className="peel-tile-avatar"
                         />
                       )}
@@ -1528,4 +1586,4 @@ export function StickerBox({
       </div>
     </aside>
   );
-}
+});

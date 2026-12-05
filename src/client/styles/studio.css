@@ -1,9 +1,10 @@
 /* Open Joyful 2-Zone Sticker Desk */
 .desk-root {
   display: grid;
-  grid-template-rows: 62px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100vh;
-  width: 100vw;
+  height: 100dvh;
+  width: 100%;
   background: var(--desk-cream);
   overflow: hidden;
 }
@@ -13,8 +14,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 0 18px;
+  gap: 12px;
+  min-height: 62px;
+  padding: env(safe-area-inset-top, 0px) max(18px, env(safe-area-inset-right, 0px)) 0
+    max(18px, env(safe-area-inset-left, 0px));
   background: #fffdf8;
   border-bottom: 2px solid var(--ink);
   z-index: 30;
@@ -261,6 +264,14 @@
   box-shadow: var(--shadow-toy);
   min-height: 0;
   overflow: hidden;
+  contain: layout style paint;
+}
+
+.mobile-sheet-head,
+.mobile-sheet-backdrop,
+.mobile-bottom-nav,
+.mobile-only-export-item {
+  display: none;
 }
 
 .box-tabs {
@@ -429,6 +440,13 @@
   cursor: grabbing;
   transform: scale(0.96);
   box-shadow: 0 1px 0 var(--ink);
+}
+
+/* Defer layout/paint strictly for below-the-fold cards inside scrollable trays */
+.peel-grid-2 .peel-tile:nth-child(n + 7),
+.pack-grid .pack-card:nth-child(n + 5) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 138px;
 }
 
 .peel-tile-avatar {
@@ -778,7 +796,7 @@
 
 .artboard-square {
   position: relative;
-  width: min(510px, calc(100vh - 236px), calc(100vw - 440px));
+  width: min(510px, calc(100dvh - 236px), calc(100dvw - 420px));
   aspect-ratio: 1;
   user-select: none;
   touch-action: none;
@@ -789,6 +807,7 @@
   inset: 0;
   width: 100%;
   height: 100%;
+  touch-action: none;
 }
 
 .artboard-svg-layer svg {
@@ -1239,7 +1258,7 @@
 
 .modal-card {
   width: min(740px, 100%);
-  max-height: 86vh;
+  max-height: 86dvh;
   background: #ffffff;
   border: var(--border-toy);
   border-radius: var(--radius-lg);
@@ -1247,6 +1266,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  contain: layout style paint;
 }
 
 .modal-header {
@@ -1309,6 +1329,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .mini-pill-btn:hover {
@@ -1595,8 +1617,397 @@
   animation: spin 0.9s linear infinite;
 }
 
-@media (max-width: 1020px) {
+/* Tablet & Compact Laptop Adaptation (861px - 1180px) */
+@media (max-width: 1180px) {
+  .xp-bar-track {
+    display: none;
+  }
+
+  .play-title-input {
+    width: 140px;
+  }
+
   .desk-body {
-    grid-template-columns: 290px minmax(0, 1fr);
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .artboard-square {
+    width: min(470px, calc(100dvh - 230px), calc(100dvw - 360px));
+  }
+}
+
+/* Mobile-First Responsive Sticker Studio (<= 860px) */
+@media (max-width: 860px) {
+  .desk-root {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .play-topbar {
+    min-height: 54px;
+    padding: calc(env(safe-area-inset-top, 0px) + 6px) max(10px, env(safe-area-inset-right, 0px))
+      6px max(10px, env(safe-area-inset-left, 0px));
+    gap: 6px;
+  }
+
+  .play-topbar-left {
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .sticker-brand {
+    padding: 3px 8px 3px 4px;
+    gap: 6px;
+  }
+
+  .sticker-brand-badge {
+    width: 24px;
+    height: 24px;
+  }
+
+  .sticker-brand-text {
+    font-size: 13.5px;
+  }
+
+  .play-title-input {
+    display: none;
+  }
+
+  .live-chip {
+    display: none;
+  }
+
+  .xp-pill {
+    display: none;
+  }
+
+  .play-topbar-right {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .topbar-api-btn {
+    display: none;
+  }
+
+  .mobile-only-export-item {
+    display: flex;
+  }
+
+  .hide-mobile-label {
+    display: none;
+  }
+
+  .topbar-roll-btn,
+  .topbar-bots-btn {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+  }
+
+  .topbar-share-btn {
+    height: 38px;
+    padding: 0 11px;
+    font-size: 12.5px;
+  }
+
+  .export-popover {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 58px);
+    right: 10px;
+    left: auto;
+    width: min(290px, calc(100dvw - 20px));
+    max-height: calc(100dvh - 140px);
+    overflow-y: auto;
+    padding-bottom: 12px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .export-item {
+    padding: 7px 10px;
+  }
+
+  /* Full-width interactive canvas stage on mobile */
+  .desk-body {
+    display: flex;
+    flex-direction: column;
+    padding: 8px;
+    gap: 0;
+    position: relative;
+  }
+
+  .desk-stage {
+    flex: 1;
+    width: 100%;
+    padding: 10px 8px 10px;
+    border-radius: 18px;
+  }
+
+  .stage-top-area {
+    width: 100%;
+    min-height: 38px;
+  }
+
+  .helper-hint-pill {
+    font-size: 11px;
+    padding: 5px 10px;
+    text-align: center;
+    max-width: 100%;
+  }
+
+  .selection-pill {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .selection-pill::-webkit-scrollbar {
+    display: none;
+  }
+
+  .selection-pill-label {
+    display: none;
+  }
+
+  .artboard-square {
+    width: min(100%, 400px, calc(100dvh - 285px));
+  }
+
+  /* Single-row horizontally scrollable touch dock */
+  .bottom-dock {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    justify-content: flex-start;
+    padding: 6px 8px;
+    gap: 6px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .bottom-dock::-webkit-scrollbar {
+    display: none;
+  }
+
+  .bottom-dock > * {
+    flex-shrink: 0;
+  }
+
+  /* Tuner docks cleanly over the bottom of the stage instead of overflowing off-screen */
+  .tuner-popover {
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: 58px;
+    width: auto;
+    max-height: 44dvh;
+  }
+
+  /* Slide-Up Mobile Sticker Drawer Sheet */
+  .mobile-sheet-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(35, 32, 42, 0.34);
+    z-index: 42;
+  }
+
+  .sticker-box {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    height: min(56dvh, 490px);
+    border-radius: 22px 22px 0 0;
+    border-bottom: none;
+    box-shadow: 0 -10px 28px rgba(35, 32, 42, 0.22);
+    z-index: 45;
+    transform: translateY(120%);
+    pointer-events: none;
+    visibility: hidden;
+    transition:
+      transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0.24s ease;
+  }
+
+  .sticker-box.mobile-open {
+    transform: translateY(0);
+    pointer-events: auto;
+    visibility: visible;
+  }
+
+  .sticker-box .box-tabs {
+    display: none;
+  }
+
+  .mobile-sheet-head {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px 10px;
+    background: #fff9ef;
+    border-bottom: 2px solid var(--ink);
+    flex-shrink: 0;
+  }
+
+  .mobile-sheet-handle {
+    width: 42px;
+    height: 4px;
+    border-radius: 99px;
+    background: rgba(35, 32, 42, 0.25);
+  }
+
+  .mobile-sheet-title-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .mobile-sheet-title {
+    font-family: var(--font-bubbly);
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .mobile-sheet-close {
+    height: 30px;
+    padding: 0 11px;
+  }
+
+  /* Fixed Mobile Bottom Navigation Bar */
+  .mobile-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
+    padding: 6px max(8px, env(safe-area-inset-right, 0px))
+      max(8px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+    background: #fffdf8;
+    border-top: 2px solid var(--ink);
+    z-index: 50;
+  }
+
+  .mobile-nav-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 48px;
+    padding: 4px 2px;
+    border-radius: 12px;
+    border: 2px solid transparent;
+    background: transparent;
+    color: var(--ink-soft);
+    font-family: var(--font-bubbly);
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+
+  .mobile-nav-btn.active {
+    background: var(--sunny);
+    border-color: var(--ink);
+    color: var(--ink);
+    box-shadow: 0 2px 0 var(--ink);
+  }
+
+  .mobile-nav-icon-wrap {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .mobile-nav-badge {
+    position: absolute;
+    top: -6px;
+    right: -10px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 99px;
+    background: var(--berry);
+    border: 1.5px solid var(--ink);
+    color: #ffffff;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+  }
+
+  /* Mobile Toast & Modals */
+  .play-toast {
+    bottom: calc(128px + env(safe-area-inset-bottom, 0px));
+    left: 12px;
+    right: 12px;
+    text-align: center;
+    font-size: 12px;
+  }
+
+  .modal-backdrop {
+    padding: 12px;
+    align-items: end;
+  }
+
+  .modal-card,
+  .bot-modal-card {
+    max-height: 84dvh;
+    border-radius: 20px;
+  }
+
+  .bot-form-grid,
+  .bot-cmd-grid,
+  .bot-sim-preview {
+    grid-template-columns: 1fr;
+  }
+
+  .bot-sim-sticker-img {
+    width: 140px;
+    height: 140px;
+    margin: 0 auto;
+  }
+}
+
+/* Extra-narrow phones (<= 345px, down to 320px) */
+@media (max-width: 345px) {
+  .sticker-brand-text {
+    display: none;
+  }
+
+  .sticker-brand {
+    padding: 3px;
+  }
+}
+
+/* Touch device target sizing (WCAG 2.5.5) */
+@media (pointer: coarse) {
+  .toy-btn,
+  .mobile-nav-btn {
+    min-height: 44px;
+  }
+
+  .toy-btn-icon {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .finish-pill-btn,
+  .sel-btn,
+  .nft-chain-chip {
+    min-height: 36px;
+  }
+}
+
+/* Respect reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

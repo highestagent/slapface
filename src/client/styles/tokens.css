@@ -145,7 +145,18 @@ body,
   font-size: 13.5px;
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
   overflow: hidden;
+  overscroll-behavior: none;
+}
+
+img,
+svg {
+  max-inline-size: 100%;
+}
+
+:where(a, code) {
+  overflow-wrap: anywhere;
 }
 
 button,

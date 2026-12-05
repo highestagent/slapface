@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import {
   Bot,
   ChevronDown,
@@ -34,7 +34,7 @@ interface TopBarProps {
   onAddToPack: () => void;
 }
 
-export function TopBar({
+export const TopBar = memo(function TopBar({
   title,
   onTitleChange,
   health,
@@ -124,39 +124,47 @@ export function TopBar({
       <div className="play-topbar-right">
         <button
           type="button"
-          className="toy-btn toy-btn-sunny"
+          className="toy-btn toy-btn-sunny topbar-roll-btn"
           onClick={onSurpriseMe}
           title="Roll a fresh viral NFT meme sticker"
+          aria-label="Roll a fresh viral NFT meme sticker"
         >
-          <Dices size={15} />
-          <span>Meme Roll!</span>
+          <Dices size={15} aria-hidden="true" />
+          <span className="hide-mobile-label">Meme Roll!</span>
         </button>
 
         <button
           type="button"
-          className="toy-btn"
+          className="toy-btn topbar-bots-btn"
           onClick={() => onOpenBots('telegram')}
           title="Telegram 1-click pack publisher & Discord slash bot"
+          aria-label="Telegram and Discord Bots"
         >
-          <Bot size={15} />
-          <span>Bots</span>
+          <Bot size={15} aria-hidden="true" />
+          <span className="hide-mobile-label">Bots</span>
         </button>
 
-        <button type="button" className="toy-btn" onClick={onOpenApi}>
-          <Code2 size={15} />
-          <span>API</span>
+        <button
+          type="button"
+          className="toy-btn topbar-api-btn"
+          onClick={onOpenApi}
+          aria-label="API and Embed code"
+        >
+          <Code2 size={15} aria-hidden="true" />
+          <span className="hide-mobile-label">API</span>
         </button>
 
         <div className="export-menu-wrap" ref={menuRef}>
           <button
             type="button"
-            className="toy-btn toy-btn-green"
+            className="toy-btn toy-btn-green topbar-share-btn"
             disabled={exporting}
             onClick={() => setMenuOpen((o) => !o)}
+            aria-label="Peel and Share sticker"
           >
-            <Download size={15} />
+            <Download size={15} aria-hidden="true" />
             <span>{exporting ? 'Peeling…' : 'Peel & Share'}</span>
-            <ChevronDown size={14} />
+            <ChevronDown size={14} aria-hidden="true" />
           </button>
 
           {menuOpen && (
@@ -322,6 +330,24 @@ export function TopBar({
 
               <button
                 type="button"
+                className="export-item mobile-only-export-item"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenApi();
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Code2 size={16} aria-hidden="true" />
+                  <div>
+                    <div className="export-item-title">API &amp; Live Embed Code</div>
+                    <div className="export-item-sub">Quick URL, cURL &amp; TypeScript SDK</div>
+                  </div>
+                </div>
+                <span className="export-item-tag">API</span>
+              </button>
+
+              <button
+                type="button"
                 className="export-item"
                 onClick={() => {
                   setMenuOpen(false);
@@ -342,4 +368,4 @@ export function TopBar({
       </div>
     </header>
   );
-}
+});

@@ -124,6 +124,7 @@ type GestureState =
       startClientY: number;
       origX: number;
       origY: number;
+      rect: DOMRect;
     }
   | {
       mode: 'scale';
@@ -132,6 +133,7 @@ type GestureState =
       centerY: number;
       startDist: number;
       origScale: number;
+      rect: DOMRect;
     }
   | {
       mode: 'rotate';
@@ -140,6 +142,7 @@ type GestureState =
       centerY: number;
       startAngle: number;
       origRotation: number;
+      rect: DOMRect;
     };
 
 export function StickerCanvas({
@@ -178,13 +181,41 @@ export function StickerCanvas({
 }: StickerCanvasProps) {
   const artboardRef = useRef<HTMLDivElement | null>(null);
   const gestureRef = useRef<GestureState | null>(null);
+  const rafIdRef = useRef<number | null>(null);
+  const pendingPointerRef = useRef<{ clientX: number; clientY: number } | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [snapGuides, setSnapGuides] = useState<{ x: boolean; y: boolean }>({ x: false, y: false });
   const [inlineEditId, setInlineEditId] = useState<string | null>(null);
   const [animPhase, setAnimPhase] = useState(0);
+  const [pageVisible, setPageVisible] = useState(() =>
+    typeof document === 'undefined' ? true : !document.hidden,
+  );
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
+    typeof window === 'undefined'
+      ? false
+      : window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
+
+  useEffect(() => {
+    const onVisibility = () => setPageVisible(!document.hidden);
+    document.addEventListener('visibilitychange', onVisibility);
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onMotionPref = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
+    mq.addEventListener('change', onMotionPref);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      mq.removeEventListener('change', onMotionPref);
+      if (rafIdRef.current !== null) window.cancelAnimationFrame(rafIdRef.current);
+    };
+  }, []);
 
   const activeAnimation = spec.shell.animation ?? 'none';
-  const isPlayingMotion = activeAnimation !== 'none' && !selectedLayerId && !inlineEditId;
+  const isPlayingMotion =
+    activeAnimation !== 'none' &&
+    !selectedLayerId &&
+    !inlineEditId &&
+    pageVisible &&
+    !prefersReducedMotion;
 
   useEffect(() => {
     if (!isPlayingMotion) {
@@ -275,6 +306,9 @@ export function StickerCanvas({
 
     if (spec.layout !== 'freeform') return;
 
+    const rect = artboardRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0) return;
+
     onSnapshotHistory();
     gestureRef.current = {
       mode: 'move',
@@ -283,6 +317,7 @@ export function StickerCanvas({
       startClientY: event.clientY,
       origX: layer.x ?? 256,
       origY: layer.y ?? 256,
+      rect,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
   };
@@ -301,9 +336,14 @@ export function StickerCanvas({
 
   const startScaleGesture = (event: PointerEvent<SVGCircleElement>) => {
     if (!selectedLayer || !selectedBox) return;
+    const rect = artboardRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0) return;
     event.stopPropagation();
     onSnapshotHistory();
-    const pt = clientToSvgPoint(event.clientX, event.clientY);
+    const pt = {
+      x: ((event.clientX - rect.left) / rect.width) * 512,
+      y: ((event.clientY - rect.top) / rect.height) * 512,
+    };
     const startDist = Math.max(12, Math.hypot(pt.x - selectedBox.x, pt.y - selectedBox.y));
     gestureRef.current = {
       mode: 'scale',
@@ -312,15 +352,21 @@ export function StickerCanvas({
       centerY: selectedBox.y,
       startDist,
       origScale: selectedLayer.scale ?? 1,
+      rect,
     };
     artboardRef.current?.setPointerCapture(event.pointerId);
   };
 
   const startRotateGesture = (event: PointerEvent<SVGCircleElement>) => {
     if (!selectedLayer || !selectedBox) return;
+    const rect = artboardRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0) return;
     event.stopPropagation();
     onSnapshotHistory();
-    const pt = clientToSvgPoint(event.clientX, event.clientY);
+    const pt = {
+      x: ((event.clientX - rect.left) / rect.width) * 512,
+      y: ((event.clientY - rect.top) / rect.height) * 512,
+    };
     const startAngle = Math.atan2(pt.y - selectedBox.y, pt.x - selectedBox.x);
     gestureRef.current = {
       mode: 'rotate',
@@ -329,36 +375,43 @@ export function StickerCanvas({
       centerY: selectedBox.y,
       startAngle,
       origRotation: selectedLayer.rotation ?? 0,
+      rect,
     };
     artboardRef.current?.setPointerCapture(event.pointerId);
   };
 
-  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+  const flushPointerMove = () => {
+    rafIdRef.current = null;
     const g = gestureRef.current;
-    if (!g) return;
-    const rect = artboardRef.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0) return;
+    const pointer = pendingPointerRef.current;
+    if (!g || !pointer) return;
+    pendingPointerRef.current = null;
+    const { rect } = g;
 
     if (g.mode === 'move') {
-      const dx = ((event.clientX - g.startClientX) / rect.width) * 512;
-      const dy = ((event.clientY - g.startClientY) / rect.height) * 512;
+      const dx = ((pointer.clientX - g.startClientX) / rect.width) * 512;
+      const dy = ((pointer.clientY - g.startClientY) / rect.height) * 512;
       let nextX = Math.max(36, Math.min(476, g.origX + dx));
       let nextY = Math.max(36, Math.min(476, g.origY + dy));
       const snapX = Math.abs(nextX - 256) < 7;
       const snapY = Math.abs(nextY - 256) < 7;
       if (snapX) nextX = 256;
       if (snapY) nextY = 256;
-      setSnapGuides({ x: snapX, y: snapY });
+      setSnapGuides((prev) =>
+        prev.x === snapX && prev.y === snapY ? prev : { x: snapX, y: snapY },
+      );
       onUpdateLayerLive(g.layerId, { x: Math.round(nextX), y: Math.round(nextY) });
     } else if (g.mode === 'scale') {
-      const pt = clientToSvgPoint(event.clientX, event.clientY);
-      const dist = Math.max(10, Math.hypot(pt.x - g.centerX, pt.y - g.centerY));
+      const ptX = ((pointer.clientX - rect.left) / rect.width) * 512;
+      const ptY = ((pointer.clientY - rect.top) / rect.height) * 512;
+      const dist = Math.max(10, Math.hypot(ptX - g.centerX, ptY - g.centerY));
       const ratio = dist / g.startDist;
       const nextScale = Math.max(0.4, Math.min(2.2, Number((g.origScale * ratio).toFixed(2))));
       onUpdateLayerLive(g.layerId, { scale: nextScale });
     } else if (g.mode === 'rotate') {
-      const pt = clientToSvgPoint(event.clientX, event.clientY);
-      const curAngle = Math.atan2(pt.y - g.centerY, pt.x - g.centerX);
+      const ptX = ((pointer.clientX - rect.left) / rect.width) * 512;
+      const ptY = ((pointer.clientY - rect.top) / rect.height) * 512;
+      const curAngle = Math.atan2(ptY - g.centerY, ptX - g.centerX);
       const deltaDeg = ((curAngle - g.startAngle) * 180) / Math.PI;
       let nextRot = Math.round(g.origRotation + deltaDeg);
       while (nextRot > 180) nextRot -= 360;
@@ -368,7 +421,20 @@ export function StickerCanvas({
     }
   };
 
+  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (!gestureRef.current) return;
+    pendingPointerRef.current = { clientX: event.clientX, clientY: event.clientY };
+    if (rafIdRef.current === null) {
+      rafIdRef.current = window.requestAnimationFrame(flushPointerMove);
+    }
+  };
+
   const handlePointerUp = () => {
+    if (rafIdRef.current !== null) {
+      window.cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+    pendingPointerRef.current = null;
     if (gestureRef.current) {
       gestureRef.current = null;
       setSnapGuides({ x: false, y: false });
@@ -539,10 +605,19 @@ export function StickerCanvas({
                       <circle
                         cx="0"
                         cy={-hh - 28}
-                        r="9"
+                        r="10"
                         fill="#FF5C93"
                         stroke="#23202A"
                         strokeWidth="2.5"
+                        className="handle-rotate"
+                        onPointerDown={startRotateGesture}
+                      />
+                      {/* Generous invisible touch hit area for rotate knob */}
+                      <circle
+                        cx="0"
+                        cy={-hh - 28}
+                        r="24"
+                        fill="transparent"
                         className="handle-rotate"
                         onPointerDown={startRotateGesture}
                       />
@@ -550,10 +625,19 @@ export function StickerCanvas({
                       <circle
                         cx={hw}
                         cy={hh}
-                        r="9.5"
+                        r="10.5"
                         fill="#FFD43B"
                         stroke="#23202A"
                         strokeWidth="2.5"
+                        className="handle-knob"
+                        onPointerDown={startScaleGesture}
+                      />
+                      {/* Generous invisible touch hit area for scale knob */}
+                      <circle
+                        cx={hw}
+                        cy={hh}
+                        r="24"
+                        fill="transparent"
                         className="handle-knob"
                         onPointerDown={startScaleGesture}
                       />
@@ -1004,15 +1088,16 @@ export function StickerCanvas({
       )}
 
       {/* Playful Bottom Dock */}
-      <div className="bottom-dock">
+      <div className="bottom-dock" role="region" aria-label="Sticker controls" tabIndex={0}>
         <button
           type="button"
           className="toy-btn toy-btn-icon toy-btn-sm"
           onClick={onUndo}
           disabled={!canUndo}
           title="Undo (⌘Z)"
+          aria-label="Undo"
         >
-          <Undo2 size={14} />
+          <Undo2 size={14} aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -1020,16 +1105,18 @@ export function StickerCanvas({
           onClick={onRedo}
           disabled={!canRedo}
           title="Redo (⇧⌘Z)"
+          aria-label="Redo"
         >
-          <Redo2 size={14} />
+          <Redo2 size={14} aria-hidden="true" />
         </button>
         <button
           type="button"
           className="toy-btn toy-btn-icon toy-btn-sm"
           onClick={onRefresh}
           title="Sync live CoinGecko prices"
+          aria-label="Sync live CoinGecko prices"
         >
-          <RefreshCw size={13} className={loadingSources ? 'spin' : ''} />
+          <RefreshCw size={13} className={loadingSources ? 'spin' : ''} aria-hidden="true" />
         </button>
 
         <div className="dock-divider" />
@@ -1096,8 +1183,9 @@ export function StickerCanvas({
           className="finish-pill-btn"
           onClick={onCopyRemixUrl}
           title="Copy shareable Remix URL"
+          aria-label="Copy shareable Remix URL"
         >
-          <Link2 size={13} style={{ verticalAlign: '-2px' }} />
+          <Link2 size={13} style={{ verticalAlign: '-2px' }} aria-hidden="true" />
         </button>
 
         <button
@@ -1105,8 +1193,9 @@ export function StickerCanvas({
           className="finish-pill-btn"
           onClick={onClearCanvas}
           title="Start fresh blank sticker"
+          aria-label="Clear canvas"
         >
-          <Eraser size={13} style={{ verticalAlign: '-2px' }} />
+          <Eraser size={13} style={{ verticalAlign: '-2px' }} aria-hidden="true" />
         </button>
 
         <button
