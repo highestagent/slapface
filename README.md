@@ -10,6 +10,9 @@ GeckoStamp pairs a tactile, gamified sticker desk with a clean, composable HTTP 
 
 - **Drag-and-Drop Viral NFT Meme Desk** — Drag live Trending NFTs, coins, data badges, and **19 hand-crafted meme props & kawaii charms** (`Laser Eyes`, `Deal Shades`, `Cope Tears`, `Whale Crown`, `Clown Nose`, `Sweat Drop`, `Pop Vein`, `Wen ???`, `Cash Wings`, `Gecko Buddy`, `Moon Rocket`, and more) straight onto the canvas. Drag to move with center snap guides, pull the yellow knob to scale, spin the pink lollipop handle to rotate, or double-click captions and stamps to edit inline.
 - **1-Click Viral NFT 6-Pack Generator** — Pick any CoinGecko NFT collection (or call `GET /api/v1/stickers/meme-pack/:nftId`) to instantly cook a 6-sticker reaction pack (`Sweep`, `LFG Laser`, `Cope Tears`, `GM Whale`, `U Sold?!`, `Diamond Hands`) wired to live artwork and floor prices.
+- **Market-Reactive Auto-Mood ("Vibe Sync") & Floor Battle VS Arena** — Let CoinGecko's live 24h floor move drive the comedy automatically (`VALHALLA PUMP`, `SWEEP MODE`, `CRAB WATCH`, `COPE MODE`, `REKT ALERT`), or pit two NFT collections head-to-head (`GET /api/v1/stickers/vs`) to auto-crown today's winner and roast the loser.
+- **Animated GIF & Animated WebP Stickers + Zero-Backend Remix URLs** — Toggle live looping motion (`Bounce`, `Laser Zap`, `Wobble`, `Holo Float`), export transparent animated `.gif` / `.webp` stickers for X replies and chat apps, and share compressed `#s=...` Remix links so friends open your exact sticker and counter-meme in one click.
+- **Telegram & Discord Bot Distribution** — Publish your sticker sheet straight to `https://t.me/addstickers/...` in one click via Telegram Bot API, run `/meme`, `/vs`, and `/pack` in Telegram groups or Discord servers (with native Ed25519 signature verification), and test bot commands live inside the Studio UI.
 - **Organic Die-Cut Vinyl Contours & Playful Shells** — Render freeform stickers with automatic thick rounded white vinyl die-cut borders (`freeform`), or pick from 10 geometries (`cloud-puff`, `scalloped-seal`, `starburst`, `heart`, `speech-bubble`, `ticket-stub`, `pill`, `die-cut-card`, `squircle`, `circle-seal`), 10 pastel/pro palettes, and 5 finishes (`vinyl`, `gloss`, `holo`, `matte`, `outline`).
 - **One-Click Share & Chat-Ready Packs** — Copy a crisp `512×512` transparent PNG straight to your clipboard, open an X share intent with live floor context, or export up to 30 stickers as a `.zip` pack (`WebP`, `PNG`, `SVG`, or `all` + `pack.json`).
 - **Pixel-Matched Vector & Raster Pipeline** — One deterministic SVG renderer drives both the live browser desk and server-side `@resvg/resvg-js` + `sharp` exports using bundled OFL fonts (`Fredoka`, `Nunito`, `Plus Jakarta Sans`, `Space Grotesk`, `JetBrains Mono`) and Base64-inlined CoinGecko CDN artwork.
@@ -81,14 +84,32 @@ Serves both the REST API and the production Sticker Desk UI on `http://localhost
 
 ### Composable Sticker & Meme Pack Endpoints
 
-| Method | Endpoint                            | Description                                                                       |
-| ------ | ----------------------------------- | --------------------------------------------------------------------------------- |
-| `GET`  | `/api/v1/stickers/presets`          | Starter recipes, shapes, finishes, palettes, meme props/charms, and layer types   |
-| `POST` | `/api/v1/stickers/resolve`          | Resolve one or more `DataSourceSpec` entries in a batched call                    |
-| `GET`  | `/api/v1/stickers/quick`            | One-line composable sticker renderer (`svg`, `png`, `webp`, optional `?doodle=`)  |
-| `GET`  | `/api/v1/stickers/meme-pack/:nftId` | Generate a 6-sticker viral NFT meme pack (`JSON` or `?download=zip&format=webp`)  |
-| `POST` | `/api/v1/stickers/render`           | Render any full freeform or stacked `StickerSpec` JSON to `svg`, `png`, or `webp` |
-| `POST` | `/api/v1/stickers/pack`             | Export up to 30 composed stickers as a chat-ready `.zip` archive (`+ pack.json`)  |
+| Method | Endpoint                            | Description                                                                                            |
+| ------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `GET`  | `/api/v1/stickers/presets`          | Starter recipes, shapes, finishes, palettes, meme props/charms, and layer types                        |
+| `POST` | `/api/v1/stickers/resolve`          | Resolve one or more `DataSourceSpec` entries in a batched call                                         |
+| `GET`  | `/api/v1/stickers/quick`            | One-line composable sticker renderer (`svg`, `png`, `webp`, `gif`, `awebp`, `?doodle=`, `?animation=`) |
+| `GET`  | `/api/v1/stickers/auto-mood/:nftId` | Market-reactive Auto-Mood sticker (`JSON` or `?format=png\|webp\|gif\|awebp\|svg`)                     |
+| `GET`  | `/api/v1/stickers/vs?a=...&b=...`   | Live Floor Battle VS sticker crowning today's 24h winner (`JSON` or `?format=...`)                     |
+| `GET`  | `/api/v1/stickers/meme-pack/:nftId` | Generate a 6-sticker viral NFT meme pack (`JSON` or `?download=zip&format=webp`)                       |
+| `POST` | `/api/v1/stickers/render`           | Render any full freeform or stacked `StickerSpec` JSON to `svg`, `png`, `webp`, `gif`, or `awebp`      |
+| `POST` | `/api/v1/stickers/pack`             | Export up to 30 composed stickers as a chat-ready `.zip` archive (`+ pack.json`)                       |
+
+### Telegram & Discord Bot Endpoints
+
+| Method | Endpoint                             | Description                                                                         |
+| ------ | ------------------------------------ | ----------------------------------------------------------------------------------- |
+| `GET`  | `/api/v1/bots/status`                | Bot readiness, webhook URLs, and slash command manifest (never exposes secrets)     |
+| `POST` | `/api/v1/bots/telegram/publish-pack` | Rasterize 1–30 stickers to 512px WebP and publish a live `t.me/addstickers/` pack   |
+| `POST` | `/api/v1/bots/telegram/webhook`      | Telegram webhook handling `/meme <nft> [gif]`, `/vs <a b>`, and `/pack <nft>`       |
+| `POST` | `/api/v1/bots/discord/interactions`  | Discord Interactions endpoint with Ed25519 verification for `/meme`, `/vs`, `/pack` |
+| `POST` | `/api/v1/bots/simulate`              | Zero-token command simulator used by the Studio UI Bot Hub                          |
+
+To register Discord slash commands once your `.env` has `DISCORD_APPLICATION_ID` and `DISCORD_BOT_TOKEN`:
+
+```bash
+npm run register:discord
+```
 
 #### 1. Instant 6-Sticker Viral NFT Meme Pack (`GET`)
 
@@ -166,12 +187,12 @@ const sixPack = generateNftMemePack('pudgy-penguins', 'Pudgy Penguins');
 
 ## Export Specifications
 
-| Platform        | Recommended Format | Dimensions                      | Background  |
-| --------------- | ------------------ | ------------------------------- | ----------- |
-| **Telegram**    | WebP (`.webp`)     | `512 × 512`                     | Transparent |
-| **WhatsApp**    | WebP (`.webp`)     | `512 × 512`                     | Transparent |
-| **Discord / X** | PNG (`.png`)       | `512 × 512` (1-click Copy PNG)  | Transparent |
-| **Web / Print** | SVG (`.svg`)       | Scalable vector (`512` viewBox) | Transparent |
+| Platform        | Recommended Format          | Dimensions                       | Background  |
+| --------------- | --------------------------- | -------------------------------- | ----------- |
+| **Telegram**    | WebP / Animated WebP / Push | `512 × 512` (`t.me/addstickers`) | Transparent |
+| **WhatsApp**    | WebP / Animated WebP        | `512 × 512`                      | Transparent |
+| **Discord / X** | PNG / Animated GIF (`.gif`) | `512 × 512` / `384 × 384`        | Transparent |
+| **Web / Print** | SVG (`.svg`) + Remix `#s=`  | Scalable vector (`512` viewBox)  | Transparent |
 
 ### Desk Shortcuts
 
