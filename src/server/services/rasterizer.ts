@@ -1,9 +1,20 @@
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { Resvg } from '@resvg/resvg-js';
 import { strToU8, zipSync } from 'fflate';
+import type * as GifencTypes from 'gifenc';
 import sharp from 'sharp';
-import type { ExportFormat, StickerSpec } from '../../shared/sticker';
+import {
+  applyAnimationFrame,
+  renderStickerSvg,
+  type ExportFormat,
+  type ResolvedSourceMap,
+  type StickerSpec,
+} from '../../shared/sticker';
+
+const require = createRequire(import.meta.url);
+const { GIFEncoder, quantize, applyPalette } = require('gifenc') as typeof GifencTypes;
 
 function getBundledFontFiles(): string[] {
   const fontsDir = path.resolve(process.cwd(), 'assets/fonts');
@@ -28,6 +39,27 @@ export interface RasterizedSticker {
   contentType: string;
   extension: string;
   size: number;
+}
+
+function renderSvgToRgba(
+  svg: string,
+  size: number,
+): { pixels: Uint8Array; width: number; height: number } {
+  const fontFiles = resolveFontFiles();
+  const resvg = new Resvg(svg, {
+    fitTo: { mode: 'width', value: size },
+    font: {
+      fontFiles,
+      loadSystemFonts: fontFiles.length === 0,
+      defaultFontFamily: 'Plus Jakarta Sans',
+    },
+  });
+  const rendered = resvg.render();
+  return {
+    pixels: rendered.pixels,
+    width: rendered.width,
+    height: rendered.height,
+  };
 }
 
 export async function rasterizeStickerSvg(
@@ -61,7 +93,7 @@ export async function rasterizeStickerSvg(
     background: { r: 0, g: 0, b: 0, alpha: 0 },
   });
 
-  if (format === 'webp') {
+  if (format === 'webp' || format === 'awebp') {
     const buffer = await pipeline.webp({ quality: 92, alphaQuality: 100 }).toBuffer();
     return {
       buffer,
@@ -78,6 +110,106 @@ export async function rasterizeStickerSvg(
     extension: 'png',
     size,
   };
+}
+
+/**
+ * Renders a smooth, transparent, seamlessly looping Animated GIF or Animated WebP sticker
+ * across N keyframe poses using bundled OFL fonts and clean 1-bit alpha disposal (no ghosting).
+ */
+export async function rasterizeAnimatedSticker(
+  spec: StickerSpec,
+  resolved: ResolvedSourceMap,
+  format: 'gif' | 'awebp',
+  options?: { size?: number; frames?: number; delayMs?: number; includeGuides?: boolean },
+): Promise<RasterizedSticker> {
+  const size = Math.min(512, Math.max(128, Math.round(options?.size ?? 384)));
+  const frameCount = Math.min(16, Math.max(4, options?.frames ?? 10));
+  const delayMs = options?.delayMs ?? 85;
+  const fallbackAnim = spec.shell.finish === 'holo' ? 'holo-shine' : 'bounce';
+
+  const gif = GIFEncoder();
+
+  for (let i = 0; i < frameCount; i += 1) {
+    const phase = i / frameCount;
+    const frameSpec = applyAnimationFrame(spec, phase, fallbackAnim);
+    const frameSvg = renderStickerSvg(frameSpec, resolved, {
+      size,
+      includeGuides: options?.includeGuides ?? false,
+    });
+    const { pixels, width, height } = renderSvgToRgba(frameSvg, size);
+
+    // Threshold alpha cleanly for crisp white die-cut edges with zero halo fringing
+    const cleanRgba = new Uint8Array(pixels.length);
+    for (let p = 0; p < pixels.length; p += 4) {
+      const a = pixels[p + 3]!;
+      if (a < 96) {
+        cleanRgba[p] = 0;
+        cleanRgba[p + 1] = 0;
+        cleanRgba[p + 2] = 0;
+        cleanRgba[p + 3] = 0;
+      } else {
+        cleanRgba[p] = pixels[p]!;
+        cleanRgba[p + 1] = pixels[p + 1]!;
+        cleanRgba[p + 2] = pixels[p + 2]!;
+        cleanRgba[p + 3] = 255;
+      }
+    }
+
+    const palette = quantize(cleanRgba, 256, { format: 'rgba4444', oneBitAlpha: true });
+    const indexed = applyPalette(cleanRgba, palette, 'rgba4444');
+    const transparentIndex = palette.findIndex((c) => c[3] === 0);
+
+    gif.writeFrame(indexed, width, height, {
+      palette,
+      delay: delayMs,
+      repeat: 0,
+      dispose: 2,
+      transparent: transparentIndex >= 0,
+      transparentIndex: transparentIndex >= 0 ? transparentIndex : 0,
+    });
+  }
+
+  gif.finish();
+  const gifBuffer = Buffer.from(gif.bytes());
+
+  if (format === 'awebp') {
+    const webpBuffer = await sharp(gifBuffer, { animated: true })
+      .webp({ loop: 0, quality: 90, alphaQuality: 100 })
+      .toBuffer();
+    return {
+      buffer: webpBuffer,
+      contentType: 'image/webp',
+      extension: 'webp',
+      size,
+    };
+  }
+
+  return {
+    buffer: gifBuffer,
+    contentType: 'image/gif',
+    extension: 'gif',
+    size,
+  };
+}
+
+export async function renderStickerOutput(
+  spec: StickerSpec,
+  resolved: ResolvedSourceMap,
+  format: ExportFormat,
+  options?: { size?: number; includeGuides?: boolean },
+): Promise<RasterizedSticker> {
+  const size = options?.size ?? 512;
+  if (format === 'gif' || format === 'awebp') {
+    return rasterizeAnimatedSticker(spec, resolved, format, {
+      size: Math.min(512, size),
+      includeGuides: options?.includeGuides,
+    });
+  }
+  const svg = renderStickerSvg(spec, resolved, {
+    size,
+    includeGuides: options?.includeGuides ?? false,
+  });
+  return rasterizeStickerSvg(svg, format, size);
 }
 
 export function slugifyFilename(input: string): string {

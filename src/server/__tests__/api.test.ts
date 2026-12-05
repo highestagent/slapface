@@ -116,6 +116,29 @@ function createMockFetch() {
       );
     }
 
+    if (url.includes('/nfts/bored-ape-yacht-club')) {
+      return new Response(
+        JSON.stringify({
+          id: 'bored-ape-yacht-club',
+          name: 'Bored Ape Yacht Club',
+          symbol: 'BAYC',
+          asset_platform_id: 'ethereum',
+          image: { small_2x: null, small: null },
+          banner_image: null,
+          native_currency_symbol: 'ETH',
+          market_cap_rank: 2,
+          floor_price: { native_currency: 5.5, usd: 18500 },
+          market_cap: { usd: 185000000 },
+          volume_24h: { usd: 420000 },
+          floor_price_24h_percentage_change: { usd: -14.2 },
+          floor_price_7d_percentage_change: { usd: -8.1 },
+          number_of_unique_addresses: 5400,
+          total_supply: 10000,
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+
     if (url.includes('/nfts/pudgy-penguins')) {
       return new Response(
         JSON.stringify({
@@ -301,6 +324,50 @@ describe('GeckoStamp REST API (/api/v1)', () => {
     const entries = Object.keys(unzipSync(new Uint8Array(await zipRes.arrayBuffer())));
     expect(entries).toContain('pack.json');
     expect(entries.filter((f) => f.endsWith('.webp'))).toHaveLength(6);
+  });
+
+  it('serves Auto-Mood and Floor Battle VS routes in JSON, animated GIF, and animated WebP', async () => {
+    const app = buildTestApp();
+
+    const moodJsonRes = await app.request('/api/v1/stickers/auto-mood/pudgy-penguins');
+    expect(moodJsonRes.status).toBe(200);
+    const moodBody = await moodJsonRes.json();
+    expect(moodBody.mood.tier).toBe('green');
+    expect(moodBody.spec.shell.animation).toBe('bounce');
+
+    const gifRes = await app.request(
+      '/api/v1/stickers/auto-mood/pudgy-penguins?format=gif&size=256',
+    );
+    expect(gifRes.status).toBe(200);
+    expect(gifRes.headers.get('content-type')).toBe('image/gif');
+    expect(gifRes.headers.get('x-market-mood')).toBe('green');
+    const gifMeta = await sharp(Buffer.from(await gifRes.arrayBuffer()), {
+      animated: true,
+    }).metadata();
+    expect(gifMeta.format).toBe('gif');
+    expect(gifMeta.pages).toBeGreaterThanOrEqual(8);
+    expect(gifMeta.hasAlpha).toBe(true);
+
+    const vsJsonRes = await app.request(
+      '/api/v1/stickers/vs?a=pudgy-penguins&b=bored-ape-yacht-club',
+    );
+    expect(vsJsonRes.status).toBe(200);
+    const vsBody = await vsJsonRes.json();
+    expect(vsBody.winner).toBe('left');
+    expect(vsBody.headline).toBe('MOGGED!!');
+
+    const awebpRes = await app.request(
+      '/api/v1/stickers/vs?a=pudgy-penguins&b=bored-ape-yacht-club&format=awebp&size=256',
+    );
+    expect(awebpRes.status).toBe(200);
+    expect(awebpRes.headers.get('content-type')).toBe('image/webp');
+    expect(awebpRes.headers.get('x-battle-winner')).toBe('left');
+    const awebpMeta = await sharp(Buffer.from(await awebpRes.arrayBuffer()), {
+      animated: true,
+    }).metadata();
+    expect(awebpMeta.format).toBe('webp');
+    expect(awebpMeta.pages).toBeGreaterThanOrEqual(8);
+    expect(awebpMeta.hasAlpha).toBe(true);
   });
 
   it('returns structured error envelopes on invalid payloads and blocked image hosts', async () => {

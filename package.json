@@ -26,6 +26,7 @@
     "@resvg/resvg-js": "^2.6.2",
     "dotenv": "^16.4.7",
     "fflate": "^0.8.2",
+    "gifenc": "^1.0.3",
     "hono": "^4.7.5",
     "lucide-react": "^0.483.0",
     "react": "^19.0.0",

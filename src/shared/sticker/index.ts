@@ -5,4 +5,7 @@ export * from './format';
 export * from './builder';
 export * from './recipes';
 export * from './meme-pack';
+export * from './viral';
+export * from './remix';
+export * from './animator';
 export * from './renderer';

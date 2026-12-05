@@ -3,13 +3,19 @@ import {
   DOODLE_KINDS,
   STARTER_RECIPES,
   buildQuickStickerSpec,
+  buildRemixUrl,
   createSticker,
+  decodeRemixToken,
+  encodeRemixToken,
   escapeXml,
   formatCompactCurrency,
   formatSplitPrice,
+  generateAutoMoodSticker,
+  generateFloorBattleSticker,
   getFreeformLayerBox,
   renderStickerSvg,
   stickerSpecSchema,
+  type ResolvedNftData,
   type ResolvedSourceMap,
 } from '../index';
 
@@ -254,5 +260,72 @@ describe('SVG sticker renderer', () => {
     expect(box.x).toBe(220);
     expect(box.y).toBe(210);
     expect(box.width).toBe(120);
+  });
+});
+
+describe('viral X/CT meme mechanics (Auto-Mood, VS Battle, Remix URL)', () => {
+  const baseNft = MOCK_SOURCES['nft:pudgy-penguins'] as ResolvedNftData;
+
+  it('adapts Auto-Mood stickers dynamically across market tiers', () => {
+    const pump = generateAutoMoodSticker({ ...baseNft, floorChange24hUsd: 16.4 });
+    expect(pump.mood.tier).toBe('mega-pump');
+    expect(pump.spec.shell.finish).toBe('holo');
+    expect(pump.spec.shell.animation).toBe('laser');
+    expect(pump.spec.layers.some((l) => l.type === 'doodle' && l.kind === 'laser-eyes')).toBe(true);
+
+    const rekt = generateAutoMoodSticker({ ...baseNft, floorChange24hUsd: -22.5 });
+    expect(rekt.mood.tier).toBe('rekt');
+    expect(rekt.spec.layers.some((l) => l.type === 'doodle' && l.kind === 'clown-nose')).toBe(true);
+
+    const crab = generateAutoMoodSticker({ ...baseNft, floorChange24hUsd: -0.4 });
+    expect(crab.mood.tier).toBe('crab');
+    expect(crab.spec.layers.some((l) => l.type === 'caption' && l.text === 'WEN FLOOR?')).toBe(
+      true,
+    );
+  });
+
+  it('builds a live Floor Battle VS sticker crowning the 24h winner', () => {
+    const rivalNft: ResolvedNftData = {
+      ...baseNft,
+      id: 'bored-ape-yacht-club',
+      name: 'Bored Ape Yacht Club',
+      symbol: 'BAYC',
+      floorPriceNative: 5.5,
+      floorChange24hUsd: -14.2,
+    };
+
+    const battle = generateFloorBattleSticker(baseNft, rivalNft);
+    expect(battle.winner).toBe('left');
+    expect(battle.headline).toBe('MOGGED!!');
+    expect(battle.spec.sources).toHaveLength(2);
+    expect(battle.spec.layers.some((l) => l.type === 'stamp' && l.text === 'VS')).toBe(true);
+    expect(battle.spec.layers.some((l) => l.type === 'doodle' && l.kind === 'crown')).toBe(true);
+    expect(battle.spec.layers.some((l) => l.type === 'doodle' && l.kind === 'clown-nose')).toBe(
+      true,
+    );
+
+    const svg = renderStickerSvg(battle.spec, {
+      'nft:pudgy-penguins': baseNft,
+      'nft:bored-ape-yacht-club': rivalNft,
+    });
+    expect(svg).toContain('MOGGED!!');
+    expect(svg).toContain('VS');
+  });
+
+  it('round-trips compressed zero-backend Remix URL tokens safely', () => {
+    const spec = STARTER_RECIPES[0]!.spec;
+    const token = encodeRemixToken(spec);
+    expect(token.length).toBeGreaterThan(20);
+    expect(token).not.toMatch(/[+/=]/);
+
+    const decoded = decodeRemixToken(token);
+    expect(decoded).toEqual(spec);
+
+    const url = buildRemixUrl('https://geckostamp.app/', spec);
+    expect(url.startsWith('https://geckostamp.app/#s=')).toBe(true);
+    expect(decodeRemixToken(url.split('#')[1]!)).toEqual(spec);
+
+    expect(decodeRemixToken('not-valid-base64!!!')).toBeNull();
+    expect(decodeRemixToken('')).toBeNull();
   });
 });

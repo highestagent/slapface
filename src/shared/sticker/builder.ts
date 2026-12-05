@@ -3,6 +3,7 @@ import {
   doodleKindSchema,
   paletteIdSchema,
   shellConfigSchema,
+  stickerAnimationSchema,
   stickerFinishSchema,
   stickerShapeSchema,
   stickerSpecSchema,
@@ -389,6 +390,7 @@ export interface QuickStickerQuery {
   blocks?: string;
   shape?: string;
   finish?: string;
+  animation?: string;
   palette?: string;
   borderWidth?: number;
   caption?: string;
@@ -408,6 +410,7 @@ export function buildQuickStickerSpec(query: QuickStickerQuery): StickerSpec {
 
   const shapeParsed = stickerShapeSchema.safeParse(query.shape);
   const finishParsed = stickerFinishSchema.safeParse(query.finish);
+  const animationParsed = stickerAnimationSchema.safeParse(query.animation);
   const paletteParsed = paletteIdSchema.safeParse(query.palette);
   const isFreeform = shapeParsed.success && shapeParsed.data === 'freeform';
 
@@ -423,6 +426,7 @@ export function buildQuickStickerSpec(query: QuickStickerQuery): StickerSpec {
   }).shell({
     shape: shapeParsed.success ? shapeParsed.data : 'die-cut-card',
     finish: finishParsed.success ? finishParsed.data : 'vinyl',
+    animation: animationParsed.success ? animationParsed.data : 'none',
     palette: paletteParsed.success ? paletteParsed.data : 'paper-ink',
     borderWidth:
       typeof query.borderWidth === 'number' && !Number.isNaN(query.borderWidth)

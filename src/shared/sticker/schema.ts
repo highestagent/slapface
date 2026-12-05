@@ -17,6 +17,8 @@ export const stickerShapeSchema = z.enum([
 
 export const stickerFinishSchema = z.enum(['vinyl', 'gloss', 'holo', 'matte', 'outline']);
 
+export const stickerAnimationSchema = z.enum(['none', 'bounce', 'laser', 'wobble', 'holo-shine']);
+
 export const paletteIdSchema = z.enum([
   'candy-pop',
   'butter-mint',
@@ -32,7 +34,7 @@ export const paletteIdSchema = z.enum([
 
 export const stickerLayoutSchema = z.enum(['freeform', 'stack']);
 
-export const exportFormatSchema = z.enum(['svg', 'png', 'webp']);
+export const exportFormatSchema = z.enum(['svg', 'png', 'webp', 'gif', 'awebp']);
 
 export const doodleKindSchema = z.enum(DOODLE_KINDS);
 
@@ -212,6 +214,7 @@ export const shellConfigSchema = z.object({
   shape: stickerShapeSchema.default('freeform'),
   palette: paletteIdSchema.default('candy-pop'),
   finish: stickerFinishSchema.default('vinyl'),
+  animation: stickerAnimationSchema.default('none'),
   borderWidth: z.number().min(0).max(22).default(14),
   accentOverride: z
     .string()
@@ -254,6 +257,7 @@ export const packExportRequestSchema = z.object({
 
 export type StickerShape = z.infer<typeof stickerShapeSchema>;
 export type StickerFinish = z.infer<typeof stickerFinishSchema>;
+export type StickerAnimation = z.infer<typeof stickerAnimationSchema>;
 export type PaletteId = z.infer<typeof paletteIdSchema>;
 export type StickerLayout = z.infer<typeof stickerLayoutSchema>;
 export type ExportFormat = z.infer<typeof exportFormatSchema>;

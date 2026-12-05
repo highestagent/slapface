@@ -1,23 +1,28 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import {
+  ANIMATION_PRESETS,
   DOODLE_CATALOG,
+  HOT_VS_MATCHUPS,
   STARTER_RECIPES,
   STICKER_PALETTES,
   buildQuickStickerSpec,
   dataSourceSpecSchema,
   exportFormatSchema,
+  generateAutoMoodSticker,
+  generateFloorBattleSticker,
   generateNftMemePack,
   packExportRequestSchema,
   renderRequestSchema,
   renderStickerSvg,
   statMetricSchema,
+  stickerAnimationSchema,
   stickerFinishSchema,
   stickerShapeSchema,
 } from '../../shared/sticker';
 import type { CoinGeckoClient } from '../services/coingecko';
 import type { ImageProxyService } from '../services/image-proxy';
-import { buildStickerPackZip, rasterizeStickerSvg, slugifyFilename } from '../services/rasterizer';
+import { buildStickerPackZip, renderStickerOutput, slugifyFilename } from '../services/rasterizer';
 import { resolveStickerSources } from '../services/source-resolver';
 
 const resolveSourcesBodySchema = z.object({
@@ -32,6 +37,9 @@ export function createStickerRoutes(coingecko: CoinGeckoClient, imageProxy: Imag
       recipes: STARTER_RECIPES,
       shapes: stickerShapeSchema.options,
       finishes: stickerFinishSchema.options,
+      animations: ANIMATION_PRESETS,
+      animationIds: stickerAnimationSchema.options,
+      hotVsMatchups: HOT_VS_MATCHUPS,
       palettes: Object.values(STICKER_PALETTES),
       doodles: DOODLE_CATALOG,
       statMetrics: statMetricSchema.options,
@@ -79,6 +87,7 @@ export function createStickerRoutes(coingecko: CoinGeckoClient, imageProxy: Imag
       blocks: c.req.query('blocks') || undefined,
       shape: c.req.query('shape') || undefined,
       finish: c.req.query('finish') || undefined,
+      animation: c.req.query('animation') || undefined,
       palette: c.req.query('palette') || undefined,
       borderWidth: borderParam !== undefined ? Number(borderParam) : undefined,
       caption: c.req.query('caption') || undefined,
@@ -90,8 +99,10 @@ export function createStickerRoutes(coingecko: CoinGeckoClient, imageProxy: Imag
     const resolved = await resolveStickerSources(spec.sources, coingecko, imageProxy, {
       inlineImages: true,
     });
-    const svg = renderStickerSvg(spec, resolved, { size, includeGuides: false });
-    const rendered = await rasterizeStickerSvg(svg, format, size);
+    const rendered = await renderStickerOutput(spec, resolved, format, {
+      size,
+      includeGuides: false,
+    });
     const filename = `${slugifyFilename(spec.title)}.${rendered.extension}`;
 
     const headers: Record<string, string> = {
@@ -116,11 +127,10 @@ export function createStickerRoutes(coingecko: CoinGeckoClient, imageProxy: Imag
     const resolved = await resolveStickerSources(parsed.spec.sources, coingecko, imageProxy, {
       inlineImages: true,
     });
-    const svg = renderStickerSvg(parsed.spec, resolved, {
+    const rendered = await renderStickerOutput(parsed.spec, resolved, parsed.format, {
       size: parsed.size,
       includeGuides: parsed.includeGuides,
     });
-    const rendered = await rasterizeStickerSvg(svg, parsed.format, parsed.size);
     const filename = `${slugifyFilename(parsed.spec.title)}.${rendered.extension}`;
 
     return new Response(new Uint8Array(rendered.buffer), {
@@ -181,6 +191,84 @@ export function createStickerRoutes(coingecko: CoinGeckoClient, imageProxy: Imag
       count: stickers.length,
       stickers,
     });
+  });
+
+  router.get('/stickers/auto-mood/:nftId', async (c) => {
+    const nftId = c.req.param('nftId').trim().toLowerCase();
+    const formatQuery = c.req.query('format');
+    const sizeParam = Number(c.req.query('size') ?? 512);
+    const size = Number.isFinite(sizeParam)
+      ? Math.min(1024, Math.max(128, Math.round(sizeParam)))
+      : 512;
+
+    const nft = await coingecko.getNftById(nftId);
+    const result = generateAutoMoodSticker(nft);
+
+    if (formatQuery) {
+      const format = exportFormatSchema.parse(formatQuery.toLowerCase());
+      const resolved = await resolveStickerSources(result.spec.sources, coingecko, imageProxy, {
+        inlineImages: true,
+      });
+      const rendered = await renderStickerOutput(result.spec, resolved, format, {
+        size,
+        includeGuides: false,
+      });
+      const filename = `${slugifyFilename(result.spec.title)}.${rendered.extension}`;
+      return new Response(new Uint8Array(rendered.buffer), {
+        status: 200,
+        headers: {
+          'Content-Type': rendered.contentType,
+          'Content-Disposition': `inline; filename="${filename}"`,
+          'X-Market-Mood': result.mood.tier,
+          'X-Sticker-Format': rendered.extension,
+        },
+      });
+    }
+
+    return c.json(result);
+  });
+
+  router.get('/stickers/vs', async (c) => {
+    const leftId = (c.req.query('a') ?? c.req.query('left') ?? 'pudgy-penguins')
+      .trim()
+      .toLowerCase();
+    const rightId = (c.req.query('b') ?? c.req.query('right') ?? 'bored-ape-yacht-club')
+      .trim()
+      .toLowerCase();
+    const formatQuery = c.req.query('format');
+    const sizeParam = Number(c.req.query('size') ?? 512);
+    const size = Number.isFinite(sizeParam)
+      ? Math.min(1024, Math.max(128, Math.round(sizeParam)))
+      : 512;
+
+    const [leftNft, rightNft] = await Promise.all([
+      coingecko.getNftById(leftId),
+      coingecko.getNftById(rightId),
+    ]);
+    const battle = generateFloorBattleSticker(leftNft, rightNft);
+
+    if (formatQuery) {
+      const format = exportFormatSchema.parse(formatQuery.toLowerCase());
+      const resolved = await resolveStickerSources(battle.spec.sources, coingecko, imageProxy, {
+        inlineImages: true,
+      });
+      const rendered = await renderStickerOutput(battle.spec, resolved, format, {
+        size,
+        includeGuides: false,
+      });
+      const filename = `${slugifyFilename(battle.spec.title)}.${rendered.extension}`;
+      return new Response(new Uint8Array(rendered.buffer), {
+        status: 200,
+        headers: {
+          'Content-Type': rendered.contentType,
+          'Content-Disposition': `inline; filename="${filename}"`,
+          'X-Battle-Winner': battle.winner,
+          'X-Sticker-Format': rendered.extension,
+        },
+      });
+    }
+
+    return c.json(battle);
   });
 
   router.post('/stickers/pack', async (c) => {
