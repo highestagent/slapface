@@ -446,6 +446,133 @@
   border-radius: 12px;
 }
 
+.peel-tile-avatar.nft.lg {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+}
+
+.nft-mode-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  padding: 4px;
+  border-radius: 14px;
+  border: 2px solid var(--ink);
+  background: #fff9ef;
+}
+
+.nft-mode-pill {
+  height: 28px;
+  border-radius: 10px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-bubbly);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.nft-mode-pill:hover {
+  color: var(--ink);
+  background: #ffffff;
+}
+
+.nft-mode-pill.active {
+  background: var(--sunny);
+  border-color: var(--ink);
+  color: var(--ink);
+  box-shadow: 0 1.5px 0 var(--ink);
+}
+
+.nft-chain-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.nft-chain-chip {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 99px;
+  border: 1.5px solid var(--ink);
+  background: #ffffff;
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    transform 0.1s ease;
+}
+
+.nft-chain-chip:hover {
+  transform: translateY(-1px);
+  color: var(--ink);
+}
+
+.nft-chain-chip.active {
+  background: var(--ink);
+  color: #ffffff;
+}
+
+.nft-chain-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: #fff9ef;
+  border: 1.5px solid var(--ink);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+
+.peel-tile-skeleton {
+  cursor: default;
+  pointer-events: none;
+  min-height: 122px;
+}
+
+.skeleton-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: #f3ede0;
+  animation: pulseSoft 1.2s ease-in-out infinite;
+}
+
+.skeleton-line {
+  width: 78%;
+  height: 10px;
+  border-radius: 99px;
+  background: #f3ede0;
+  animation: pulseSoft 1.2s ease-in-out infinite;
+}
+
+.skeleton-line.short {
+  width: 52%;
+}
+
+@keyframes pulseSoft {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
 .peel-tile-name {
   font-family: var(--font-bubbly);
   font-size: 12.5px;

@@ -32,6 +32,7 @@ import {
   type DataSourceSpec,
   type PaletteId,
   type ResolvedCoinData,
+  type ResolvedNftData,
   type ResolvedTrendingItem,
   type ShellConfig,
   type StickerRecipe,
@@ -40,6 +41,7 @@ import {
 import {
   IMAGE_PROXY_PREFIX,
   exportPackDownload,
+  fetchNftMarkets,
   fetchOnchainPools,
   proxiedImage,
   searchCoinGecko,
@@ -75,14 +77,43 @@ interface StickerBoxProps {
   sourceError: string | null;
 }
 
-const FEATURED_NFTS = [
-  { id: 'pudgy-penguins', name: 'Pudgy Penguins', symbol: 'PPG', color: '#E0F2FE' },
-  { id: 'bored-ape-yacht-club', name: 'BAYC', symbol: 'BAYC', color: '#FEF3C7' },
-  { id: 'cryptopunks', name: 'CryptoPunks', symbol: 'PUNK', color: '#F3E8FF' },
-  { id: 'milady-maker', name: 'Milady Maker', symbol: 'MIL', color: '#FFE4EF' },
-  { id: 'mad-lads', name: 'Mad Lads', symbol: 'MAD', color: '#DCFCE7' },
-  { id: 'azuki', name: 'Azuki', symbol: 'AZUKI', color: '#FFE4E6' },
+const NFT_CHAIN_FILTERS: Array<{ id: string; label: string }> = [
+  { id: '', label: 'All' },
+  { id: 'ethereum', label: 'ETH' },
+  { id: 'solana', label: 'SOL' },
+  { id: 'ordinals', label: 'BTC' },
+  { id: 'base', label: 'Base' },
+  { id: 'abstract', label: 'Abstract' },
+  { id: 'apechain', label: 'Ape' },
 ];
+
+const CHAIN_BADGE_MAP: Record<string, string> = {
+  ethereum: 'ETH',
+  solana: 'SOL',
+  ordinals: 'BTC',
+  base: 'BASE',
+  abstract: 'ABS',
+  apechain: 'APE',
+  'polygon-pos': 'POL',
+  'arbitrum-one': 'ARB',
+  ronin: 'RON',
+  hyperevm: 'HYPE',
+  'binance-smart-chain': 'BNB',
+};
+
+function shortChainLabel(platform: string | null | undefined): string {
+  if (!platform) return 'NFT';
+  const key = platform.toLowerCase();
+  return CHAIN_BADGE_MAP[key] ?? key.slice(0, 4).toUpperCase();
+}
+
+function formatFloorNative(val: number | null | undefined, symbol: string): string {
+  if (val === null || val === undefined || !Number.isFinite(val)) return 'LIVE FLOOR';
+  if (val >= 100) return `${val.toFixed(0)} ${symbol}`;
+  if (val >= 1) return `${val.toFixed(2)} ${symbol}`;
+  if (val > 0) return `${val.toFixed(3)} ${symbol}`;
+  return `0 ${symbol}`;
+}
 
 const VIRAL_MEME_CAPTIONS: Array<{ text: string; color: string }> = [
   { text: 'SWEEP IT!', color: '#FFD43B' },
@@ -133,29 +164,37 @@ function NftThumb({
   imageUrl,
   label,
   seed,
+  large = false,
 }: {
   imageUrl: string | null | undefined;
   label: string;
   seed: string;
+  large?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [imageUrl]);
+
   const bg =
     THUMB_BG_PALETTE[
       Math.abs([...seed].reduce((acc, ch) => acc + ch.charCodeAt(0), 0)) % THUMB_BG_PALETTE.length
     ];
   const src = imageUrl && !imageUrl.includes('missing_') ? proxiedImage(imageUrl) : null;
+  const cls = large ? 'peel-tile-avatar nft lg' : 'peel-tile-avatar nft';
 
   if (!src || failed) {
     return (
       <div
-        className="peel-tile-avatar nft"
+        className={cls}
         style={{
           display: 'grid',
           placeItems: 'center',
           background: bg,
           fontFamily: 'var(--font-bubbly)',
           fontWeight: 700,
-          fontSize: 12,
+          fontSize: large ? 13 : 12,
           color: '#1A1625',
         }}
       >
@@ -164,15 +203,7 @@ function NftThumb({
     );
   }
 
-  return (
-    <img
-      src={src}
-      alt=""
-      className="peel-tile-avatar nft"
-      loading="lazy"
-      onError={() => setFailed(true)}
-    />
-  );
+  return <img src={src} alt="" className={cls} loading="lazy" onError={() => setFailed(true)} />;
 }
 
 export function StickerBox({
@@ -202,6 +233,16 @@ export function StickerBox({
   const [nftSearch, setNftSearch] = useState<SearchResponse | null>(null);
   const [searchingNfts, setSearchingNfts] = useState(false);
 
+  const [nftFeedMode, setNftFeedMode] = useState<'top-cap' | 'hot-vol' | 'trending'>('top-cap');
+  const [nftChain, setNftChain] = useState('');
+  const [marketNfts, setMarketNfts] = useState<ResolvedNftData[]>([]);
+  const [marketSource, setMarketSource] = useState<'markets' | 'fallback'>('markets');
+  const [marketPage, setMarketPage] = useState(1);
+  const [hasMoreNfts, setHasMoreNfts] = useState(false);
+  const [loadingMarkets, setLoadingMarkets] = useState(false);
+  const [loadingMoreNfts, setLoadingMoreNfts] = useState(false);
+  const [marketsError, setMarketsError] = useState<string | null>(null);
+
   const [coinMode, setCoinMode] = useState<'coins' | 'onchain'>('coins');
   const [coinQuery, setCoinQuery] = useState('');
   const [coinSearch, setCoinSearch] = useState<SearchResponse | null>(null);
@@ -230,6 +271,62 @@ export function StickerBox({
     }, 260);
     return () => window.clearTimeout(timer);
   }, [nftQuery]);
+
+  useEffect(() => {
+    if (nftFeedMode === 'trending') return;
+    let cancelled = false;
+    const order = nftFeedMode === 'hot-vol' ? 'h24_volume_usd_desc' : 'market_cap_usd_desc';
+    setLoadingMarkets(true);
+    setMarketsError(null);
+    fetchNftMarkets({
+      assetPlatformId: nftChain || undefined,
+      order,
+      perPage: 16,
+      page: 1,
+    })
+      .then((res) => {
+        if (cancelled) return;
+        setMarketNfts(res.nfts);
+        setMarketSource(res.source);
+        setMarketPage(1);
+        setHasMoreNfts(res.source === 'markets' && res.nfts.length >= 16);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setMarketsError(err instanceof Error ? err.message : 'Failed to load NFT collections');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingMarkets(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [nftFeedMode, nftChain]);
+
+  const handleLoadMoreNfts = async () => {
+    if (loadingMoreNfts || !hasMoreNfts) return;
+    const nextPage = marketPage + 1;
+    const order = nftFeedMode === 'hot-vol' ? 'h24_volume_usd_desc' : 'market_cap_usd_desc';
+    setLoadingMoreNfts(true);
+    try {
+      const res = await fetchNftMarkets({
+        assetPlatformId: nftChain || undefined,
+        order,
+        perPage: 16,
+        page: nextPage,
+      });
+      setMarketNfts((prev) => {
+        const seen = new Set(prev.map((n) => n.id));
+        return [...prev, ...res.nfts.filter((n) => !seen.has(n.id))];
+      });
+      setMarketPage(nextPage);
+      setHasMoreNfts(res.source === 'markets' && res.nfts.length >= 16);
+    } catch {
+      setHasMoreNfts(false);
+    } finally {
+      setLoadingMoreNfts(false);
+    }
+  };
 
   useEffect(() => {
     const trimmed = coinQuery.trim();
@@ -405,14 +502,161 @@ export function StickerBox({
               </div>
             ) : (
               <>
-                {trendingNfts.length > 0 && (
+                <div className="nft-mode-bar" role="tablist" aria-label="NFT collection feed">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={nftFeedMode === 'top-cap'}
+                    className={`nft-mode-pill ${nftFeedMode === 'top-cap' ? 'active' : ''}`}
+                    onClick={() => setNftFeedMode('top-cap')}
+                  >
+                    Top Cap
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={nftFeedMode === 'hot-vol'}
+                    className={`nft-mode-pill ${nftFeedMode === 'hot-vol' ? 'active' : ''}`}
+                    onClick={() => setNftFeedMode('hot-vol')}
+                  >
+                    24h Vol
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={nftFeedMode === 'trending'}
+                    className={`nft-mode-pill ${nftFeedMode === 'trending' ? 'active' : ''}`}
+                    onClick={() => setNftFeedMode('trending')}
+                  >
+                    Trending 🔥
+                  </button>
+                </div>
+
+                {nftFeedMode !== 'trending' ? (
+                  <>
+                    <div className="nft-chain-row" aria-label="Filter NFTs by blockchain">
+                      {NFT_CHAIN_FILTERS.map((chain) => (
+                        <button
+                          key={chain.id || 'all'}
+                          type="button"
+                          className={`nft-chain-chip ${nftChain === chain.id ? 'active' : ''}`}
+                          onClick={() => setNftChain(chain.id)}
+                        >
+                          {chain.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {marketsError && <div className="error-banner">{marketsError}</div>}
+
+                    <div>
+                      <div className="box-section-head">
+                        <span>
+                          {nftFeedMode === 'hot-vol'
+                            ? 'Hot 24h NFT Collections'
+                            : 'Top NFT Collections'}
+                        </span>
+                        <span className="box-section-sub">
+                          {loadingMarkets
+                            ? 'LOADING…'
+                            : marketSource === 'markets'
+                              ? `${marketNfts.length} LIVE`
+                              : 'CURATED LIVE'}
+                        </span>
+                      </div>
+
+                      {loadingMarkets ? (
+                        <div className="peel-grid-2">
+                          {Array.from({ length: 6 }).map((_, idx) => (
+                            <div key={idx} className="peel-tile peel-tile-skeleton">
+                              <div className="skeleton-avatar" />
+                              <div className="skeleton-line" />
+                              <div className="skeleton-line short" />
+                            </div>
+                          ))}
+                        </div>
+                      ) : marketNfts.length === 0 ? (
+                        <div className="drag-hint-banner">
+                          <span>No collections found on this chain — try All or search above!</span>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="peel-grid-2">
+                            {marketNfts.map((nft) => {
+                              const payload: DragDropPayload = {
+                                kind: 'nft',
+                                id: nft.id,
+                                withFloor: true,
+                              };
+                              const pos = (nft.floorChange24hUsd ?? 0) >= 0;
+                              return (
+                                <div
+                                  key={nft.id}
+                                  className="peel-tile"
+                                  draggable
+                                  onDragStart={(e) => startDrag(e, payload)}
+                                  onClick={() => onQuickAdd(payload)}
+                                >
+                                  <span className="nft-chain-badge">
+                                    {shortChainLabel(nft.platform)}
+                                  </span>
+                                  <NftThumb
+                                    imageUrl={nft.imageUrl}
+                                    label={nft.symbol || nft.name}
+                                    seed={nft.id}
+                                    large
+                                  />
+                                  <div className="peel-tile-name">{nft.name}</div>
+                                  <div className="peel-tile-meta">
+                                    {formatFloorNative(
+                                      nft.floorPriceNative,
+                                      nft.nativeCurrencySymbol,
+                                    )}{' '}
+                                    {nft.floorChange24hUsd !== null && (
+                                      <span className={pos ? 'delta-pos' : 'delta-neg'}>
+                                        {formatSignedPercent(nft.floorChange24hUsd)}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    className="mini-pill-btn"
+                                    style={{ height: 22, fontSize: 10.5 }}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onGenerateNftPack(nft.id, nft.name);
+                                    }}
+                                  >
+                                    ✨ 6-Pack
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          {hasMoreNfts && (
+                            <button
+                              type="button"
+                              className="toy-btn toy-btn-sm"
+                              style={{ width: '100%', marginTop: 10 }}
+                              disabled={loadingMoreNfts}
+                              onClick={() => void handleLoadMoreNfts()}
+                            >
+                              {loadingMoreNfts ? 'Loading more…' : 'Load More Collections'}
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </>
+                ) : (
                   <div>
                     <div className="box-section-head">
                       <span>Trending NFTs Live 🔥</span>
                       <span className="box-section-sub">DRAG OR 6-PACK</span>
                     </div>
                     <div className="peel-grid-2">
-                      {trendingNfts.slice(0, 6).map((nft) => {
+                      {trendingNfts.map((nft) => {
                         const payload: DragDropPayload = {
                           kind: 'nft',
                           id: nft.id,
@@ -431,6 +675,7 @@ export function StickerBox({
                               imageUrl={nft.imageUrl}
                               label={nft.symbol || nft.name}
                               seed={nft.id}
+                              large
                             />
                             <div className="peel-tile-name">{nft.name}</div>
                             <div className="peel-tile-meta">
@@ -456,46 +701,6 @@ export function StickerBox({
                     </div>
                   </div>
                 )}
-
-                <div>
-                  <div className="box-section-head">
-                    <span>Iconic Meme Collections</span>
-                    <span className="box-section-sub">DRAG ONTO DESK</span>
-                  </div>
-                  <div className="peel-grid-2">
-                    {FEATURED_NFTS.map((nft) => {
-                      const payload: DragDropPayload = {
-                        kind: 'nft',
-                        id: nft.id,
-                        withFloor: true,
-                      };
-                      return (
-                        <div
-                          key={nft.id}
-                          className="peel-tile"
-                          style={{ background: nft.color }}
-                          draggable
-                          onDragStart={(e) => startDrag(e, payload)}
-                          onClick={() => onQuickAdd(payload)}
-                        >
-                          <div className="peel-tile-name">{nft.name}</div>
-                          <div className="peel-tile-meta">{nft.symbol} · LIVE FLOOR</div>
-                          <button
-                            type="button"
-                            className="mini-pill-btn"
-                            style={{ height: 22, fontSize: 10.5 }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onGenerateNftPack(nft.id, nft.name);
-                            }}
-                          >
-                            ✨ 6-Pack
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
               </>
             )}
           </>

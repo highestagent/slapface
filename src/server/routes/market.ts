@@ -87,6 +87,42 @@ export function createMarketRoutes(coingecko: CoinGeckoClient, imageProxy: Image
     return c.json({ count: nfts.length, nfts });
   });
 
+  router.get('/nfts/markets', async (c) => {
+    const assetPlatformId = c.req.query('asset_platform_id') || undefined;
+    const rawOrder = c.req.query('order') || 'market_cap_usd_desc';
+    const allowedOrders = new Set([
+      'market_cap_usd_desc',
+      'market_cap_usd_asc',
+      'h24_volume_usd_desc',
+      'h24_volume_usd_asc',
+      'h24_volume_native_desc',
+      'h24_volume_native_asc',
+    ]);
+    const order = (allowedOrders.has(rawOrder) ? rawOrder : 'market_cap_usd_desc') as Parameters<
+      CoinGeckoClient['getNftsMarkets']
+    >[0] extends { order?: infer O }
+      ? O
+      : never;
+    const perPage = Number(c.req.query('per_page') ?? 24);
+    const page = Number(c.req.query('page') ?? 1);
+
+    const payload = await coingecko.getNftsMarkets({
+      assetPlatformId,
+      order,
+      perPage: Number.isFinite(perPage) ? perPage : 24,
+      page: Number.isFinite(page) ? page : 1,
+    });
+
+    return c.json({
+      source: payload.source,
+      page: Number.isFinite(page) ? Math.max(1, page) : 1,
+      order,
+      assetPlatformId: assetPlatformId ?? null,
+      count: payload.nfts.length,
+      nfts: payload.nfts,
+    });
+  });
+
   router.get('/nfts/:id', async (c) => {
     const id = c.req.param('id');
     const nft = await coingecko.getNftById(id);

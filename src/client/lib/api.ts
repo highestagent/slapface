@@ -2,6 +2,7 @@ import type {
   DataSourceSpec,
   ExportFormat,
   ResolvedCoinData,
+  ResolvedNftData,
   ResolvedSourceMap,
   ResolvedTrendingItem,
   StickerSpec,
@@ -86,6 +87,30 @@ export async function fetchTrending(): Promise<{
   return fetchJson<{ coins: ResolvedTrendingItem[]; nfts: ResolvedTrendingItem[] }>(
     '/api/v1/trending',
   );
+}
+
+export interface NftMarketsResponse {
+  source: 'markets' | 'fallback';
+  page: number;
+  order: string;
+  assetPlatformId: string | null;
+  count: number;
+  nfts: ResolvedNftData[];
+}
+
+export async function fetchNftMarkets(params?: {
+  assetPlatformId?: string;
+  order?: 'market_cap_usd_desc' | 'h24_volume_usd_desc';
+  perPage?: number;
+  page?: number;
+}): Promise<NftMarketsResponse> {
+  const sp = new URLSearchParams();
+  if (params?.assetPlatformId) sp.set('asset_platform_id', params.assetPlatformId);
+  if (params?.order) sp.set('order', params.order);
+  if (params?.perPage) sp.set('per_page', String(params.perPage));
+  if (params?.page) sp.set('page', String(params.page));
+  const qs = sp.toString();
+  return fetchJson<NftMarketsResponse>(`/api/v1/nfts/markets${qs ? `?${qs}` : ''}`);
 }
 
 export async function fetchTopCoins(vsCurrency = 'usd', perPage = 16): Promise<ResolvedCoinData[]> {

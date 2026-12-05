@@ -74,6 +74,48 @@ function createMockFetch() {
       );
     }
 
+    if (url.includes('/nfts/markets')) {
+      return new Response(
+        JSON.stringify([
+          {
+            id: 'cryptopunks',
+            name: 'CryptoPunks',
+            symbol: 'PUNK',
+            asset_platform_id: 'ethereum',
+            image: {
+              small_2x:
+                'https://coin-images.coingecko.com/nft_contracts/images/270/small_2x/cryptopunks.png',
+            },
+            native_currency_symbol: 'ETH',
+            floor_price: { native_currency: 39.5, usd: 118500 },
+            market_cap: { usd: 1185000000 },
+            volume_24h: { usd: 2150000 },
+            floor_price_24h_percentage_change: { usd: 2.85 },
+            number_of_unique_addresses: 3820,
+            total_supply: 9999,
+          },
+          {
+            id: 'pudgy-penguins',
+            name: 'Pudgy Penguins',
+            symbol: 'PPG',
+            asset_platform_id: 'ethereum',
+            image: {
+              small_2x:
+                'https://coin-images.coingecko.com/nft_contracts/images/370/small_2x/pudgy-penguins.png',
+            },
+            native_currency_symbol: 'ETH',
+            floor_price: { native_currency: 11.45, usd: 39160 },
+            market_cap: { usd: 348000000 },
+            volume_24h: { usd: 890000 },
+            floor_price_24h_percentage_change: { usd: 4.18 },
+            number_of_unique_addresses: 5174,
+            total_supply: 8888,
+          },
+        ]),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+
     if (url.includes('/nfts/pudgy-penguins')) {
       return new Response(
         JSON.stringify({
@@ -164,6 +206,17 @@ describe('GeckoStamp REST API (/api/v1)', () => {
     const nftJson = await nftRes.json();
     expect(nftJson.nft.floorPriceNative).toBe(11.45);
     expect(nftJson.nft.uniqueAddresses).toBe(5174);
+
+    const nftMarketsRes = await app.request(
+      '/api/v1/nfts/markets?asset_platform_id=ethereum&order=market_cap_usd_desc&per_page=10',
+    );
+    expect(nftMarketsRes.status).toBe(200);
+    const nftMarketsJson = await nftMarketsRes.json();
+    expect(nftMarketsJson.source).toBe('markets');
+    expect(nftMarketsJson.count).toBe(2);
+    expect(nftMarketsJson.nfts[0].id).toBe('cryptopunks');
+    expect(nftMarketsJson.nfts[0].imageUrl).toContain('cryptopunks.png');
+    expect(nftMarketsJson.nfts[0].floorPriceNative).toBe(39.5);
 
     const globalRes = await app.request('/api/v1/global');
     expect(globalRes.status).toBe(200);

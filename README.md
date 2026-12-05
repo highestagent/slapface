@@ -63,20 +63,21 @@ Serves both the REST API and the production Sticker Desk UI on `http://localhost
 
 ### Market & Asset Data
 
-| Method | Endpoint                                            | Description                                                           |
-| ------ | --------------------------------------------------- | --------------------------------------------------------------------- |
-| `GET`  | `/api/v1/health`                                    | Service status, active CoinGecko plan mode, and cache stats           |
-| `GET`  | `/api/v1/search?q=pudgy`                            | Unified search across coins, NFTs, categories, and exchanges          |
-| `GET`  | `/api/v1/coins/markets`                             | Top or specific coins (`ids`, `vs_currency`, `per_page`, `sparkline`) |
-| `GET`  | `/api/v1/coins/:id`                                 | Detailed coin profile, logo, price, 24h/7d delta, and sparkline       |
-| `GET`  | `/api/v1/coins/:id/chart`                           | Historical price series (`days`, `vs_currency`)                       |
-| `GET`  | `/api/v1/nfts`                                      | Paginated NFT collections list                                        |
-| `GET`  | `/api/v1/nfts/:id`                                  | NFT collection artwork, native & USD floor price, volume, holders     |
-| `GET`  | `/api/v1/trending`                                  | Live 24h trending coins, NFTs, and categories                         |
-| `GET`  | `/api/v1/global`                                    | Global market cap, dominance, and Fear & Greed Index                  |
-| `GET`  | `/api/v1/onchain/search?q=pepe`                     | GeckoTerminal DEX pool search                                         |
-| `GET`  | `/api/v1/onchain/networks/:network/tokens/:address` | Live onchain token metadata and price                                 |
-| `GET`  | `/api/v1/assets/image?url=...`                      | Strict CoinGecko CDN image proxy                                      |
+| Method | Endpoint                                            | Description                                                                |
+| ------ | --------------------------------------------------- | -------------------------------------------------------------------------- |
+| `GET`  | `/api/v1/health`                                    | Service status, active CoinGecko plan mode, and cache stats                |
+| `GET`  | `/api/v1/search?q=pudgy`                            | Unified search across coins, NFTs, categories, and exchanges               |
+| `GET`  | `/api/v1/coins/markets`                             | Top or specific coins (`ids`, `vs_currency`, `per_page`, `sparkline`)      |
+| `GET`  | `/api/v1/coins/:id`                                 | Detailed coin profile, logo, price, 24h/7d delta, and sparkline            |
+| `GET`  | `/api/v1/coins/:id/chart`                           | Historical price series (`days`, `vs_currency`)                            |
+| `GET`  | `/api/v1/nfts`                                      | Paginated NFT collections list                                             |
+| `GET`  | `/api/v1/nfts/markets`                              | Top NFT collections with live images, floor prices, volume & chain filters |
+| `GET`  | `/api/v1/nfts/:id`                                  | NFT collection artwork, native & USD floor price, volume, holders          |
+| `GET`  | `/api/v1/trending`                                  | Live 24h trending coins, NFTs, and categories                              |
+| `GET`  | `/api/v1/global`                                    | Global market cap, dominance, and Fear & Greed Index                       |
+| `GET`  | `/api/v1/onchain/search?q=pepe`                     | GeckoTerminal DEX pool search                                              |
+| `GET`  | `/api/v1/onchain/networks/:network/tokens/:address` | Live onchain token metadata and price                                      |
+| `GET`  | `/api/v1/assets/image?url=...`                      | Strict CoinGecko CDN image proxy                                           |
 
 ### Composable Sticker & Meme Pack Endpoints
 

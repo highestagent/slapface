@@ -78,6 +78,28 @@ export interface NftListItem {
   contractAddress: string | null;
 }
 
+export type NftMarketsOrder =
+  | 'market_cap_usd_desc'
+  | 'market_cap_usd_asc'
+  | 'h24_volume_usd_desc'
+  | 'h24_volume_usd_asc'
+  | 'h24_volume_native_desc'
+  | 'h24_volume_native_asc';
+
+export interface NftMarketsPayload {
+  source: 'markets' | 'fallback';
+  nfts: ResolvedNftData[];
+}
+
+const FALLBACK_ICONIC_NFT_IDS = [
+  'pudgy-penguins',
+  'bored-ape-yacht-club',
+  'cryptopunks',
+  'milady-maker',
+  'mad-lads',
+  'azuki',
+];
+
 export interface OnchainPoolSummary {
   id: string;
   network: string;
@@ -513,6 +535,102 @@ export class CoinGeckoClient {
         },
       );
       return { prices: raw.prices ?? [] };
+    });
+  }
+
+  async getNftsMarkets(
+    params: {
+      assetPlatformId?: string;
+      order?: NftMarketsOrder;
+      perPage?: number;
+      page?: number;
+    } = {},
+  ): Promise<NftMarketsPayload> {
+    const assetPlatformId = params.assetPlatformId?.trim().toLowerCase() || undefined;
+    const order: NftMarketsOrder = params.order ?? 'market_cap_usd_desc';
+    const perPage = Math.min(250, Math.max(1, params.perPage ?? 24));
+    const page = Math.max(1, params.page ?? 1);
+
+    // Ensure auto mode resolves demo vs pro before hitting Pro-only /nfts/markets
+    if (this.configuredPlan === 'auto' && this.activeMode === 'demo' && this.apiKey) {
+      try {
+        await this.ping();
+      } catch {
+        // continue to normal handling below
+      }
+    }
+
+    const cacheKey = `nfts-markets:${this.activeMode}:${assetPlatformId ?? 'all'}:${order}:${perPage}:${page}`;
+
+    return this.cache.getOrLoad(cacheKey, TTL.nftDetail, async () => {
+      interface RawNftMarketEntry {
+        id: string;
+        name: string;
+        symbol?: string | null;
+        asset_platform_id?: string | null;
+        image?: { small_2x?: string | null; small?: string | null };
+        native_currency_symbol?: string | null;
+        floor_price?: { native_currency?: number | null; usd?: number | null };
+        market_cap?: { usd?: number | null };
+        volume_24h?: { usd?: number | null };
+        floor_price_in_usd_24h_percentage_change?: number | null;
+        floor_price_24h_percentage_change?: {
+          usd?: number | null;
+          native_currency?: number | null;
+        };
+        number_of_unique_addresses?: number | null;
+        total_supply?: number | null;
+      }
+
+      try {
+        const raw = await this.requestJson<RawNftMarketEntry[]>('/nfts/markets', {
+          asset_platform_id: assetPlatformId,
+          order,
+          per_page: perPage,
+          page,
+        });
+
+        const nfts: ResolvedNftData[] = raw.map((item) => ({
+          kind: 'nft',
+          id: item.id,
+          name: item.name,
+          symbol: item.symbol ?? 'NFT',
+          platform: item.asset_platform_id ?? assetPlatformId ?? 'ethereum',
+          imageUrl: item.image?.small_2x ?? item.image?.small ?? null,
+          bannerUrl: null,
+          nativeCurrencySymbol: (item.native_currency_symbol ?? 'ETH').toUpperCase(),
+          floorPriceNative: toNumberOrNull(item.floor_price?.native_currency),
+          floorPriceUsd: toNumberOrNull(item.floor_price?.usd),
+          floorChange24hUsd:
+            toNumberOrNull(item.floor_price_24h_percentage_change?.usd) ??
+            toNumberOrNull(item.floor_price_in_usd_24h_percentage_change),
+          floorChange7dUsd: null,
+          marketCapUsd: toNumberOrNull(item.market_cap?.usd),
+          marketCapRank: null,
+          volume24hUsd: toNumberOrNull(item.volume_24h?.usd),
+          uniqueAddresses: toNumberOrNull(item.number_of_unique_addresses),
+          totalSupply: toNumberOrNull(item.total_supply),
+        }));
+
+        return { source: 'markets', nfts };
+      } catch (err) {
+        // Gracefully fall back to curated live collection details on Demo/Keyless plans
+        if (
+          err instanceof CoinGeckoApiError &&
+          (err.status === 401 || err.status === 403 || err.status === 404 || err.status === 400)
+        ) {
+          if (page > 1) return { source: 'fallback', nfts: [] };
+          const settled = await Promise.allSettled(
+            FALLBACK_ICONIC_NFT_IDS.map((id) => this.getNftById(id)),
+          );
+          const hydrated = settled
+            .filter((r): r is PromiseFulfilledResult<ResolvedNftData> => r.status === 'fulfilled')
+            .map((r) => r.value)
+            .filter((nft) => !assetPlatformId || nft.platform.toLowerCase() === assetPlatformId);
+          return { source: 'fallback', nfts: hydrated };
+        }
+        throw err;
+      }
     });
   }
 

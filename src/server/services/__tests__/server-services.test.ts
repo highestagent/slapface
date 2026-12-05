@@ -151,6 +151,48 @@ describe('CoinGeckoClient', () => {
     expect(client.getActiveMode()).toBe('pro');
   });
 
+  it('falls back to curated live NFT details if /nfts/markets requires a higher plan', async () => {
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/nfts/markets')) {
+        return new Response(
+          JSON.stringify({ status: { error_message: 'Analyst plan and above' } }),
+          { status: 403, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes('/nfts/pudgy-penguins')) {
+        return new Response(
+          JSON.stringify({
+            id: 'pudgy-penguins',
+            name: 'Pudgy Penguins',
+            symbol: 'PPG',
+            asset_platform_id: 'ethereum',
+            image: { small_2x: 'https://coin-images.coingecko.com/pudgy.png' },
+            native_currency_symbol: 'ETH',
+            floor_price: { native_currency: 1.95, usd: 4900 },
+            floor_price_24h_percentage_change: { usd: -5.2 },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ error: 'Not found' }), {
+        status: 404,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    const client = new CoinGeckoClient({
+      plan: 'keyless',
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+
+    const res = await client.getNftsMarkets({ assetPlatformId: 'ethereum' });
+    expect(res.source).toBe('fallback');
+    expect(res.nfts).toHaveLength(1);
+    expect(res.nfts[0]?.id).toBe('pudgy-penguins');
+    expect(res.nfts[0]?.imageUrl).toBe('https://coin-images.coingecko.com/pudgy.png');
+  });
+
   it('uses GeckoTerminal base URL for onchain calls in keyless mode', async () => {
     const urls: string[] = [];
     const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
