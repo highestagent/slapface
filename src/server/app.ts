@@ -28,8 +28,12 @@ export function createApp(deps: AppDependencies = {}) {
   const imageProxy = deps.imageProxy ?? new ImageProxyService();
 
   const app = new Hono();
+  const isVercel = Boolean(process.env.VERCEL);
 
-  app.use('*', compress());
+  // Vercel Edge automatically compresses responses; enable Hono compress for local/self-hosted Node
+  if (!isVercel) {
+    app.use('*', compress());
+  }
   app.use('/api/*', cors());
 
   app.onError((err, c) => {
@@ -134,27 +138,29 @@ export function createApp(deps: AppDependencies = {}) {
     return c.text('GeckoStamp API server running. Start Vite dev server for the Studio UI.', 404);
   });
 
-  // Serve self-hosted fonts & built client assets with long-lived immutable cache headers
-  const fontsDir = path.resolve(process.cwd(), 'assets/fonts');
-  if (fs.existsSync(fontsDir)) {
-    app.use('/fonts/*', async (c, next) => {
-      await next();
-      if (c.res.ok) {
-        c.header('Cache-Control', 'public, max-age=31536000, immutable');
-      }
-    });
-    app.use('/fonts/*', serveStatic({ root: './assets' }));
-  }
+  // Serve self-hosted fonts & built client assets locally/self-hosted; on Vercel, CDN serves dist/client directly
+  if (!isVercel) {
+    const fontsDir = path.resolve(process.cwd(), 'assets/fonts');
+    if (fs.existsSync(fontsDir)) {
+      app.use('/fonts/*', async (c, next) => {
+        await next();
+        if (c.res.ok) {
+          c.header('Cache-Control', 'public, max-age=31536000, immutable');
+        }
+      });
+      app.use('/fonts/*', serveStatic({ root: './assets' }));
+    }
 
-  const clientDistDir = path.resolve(process.cwd(), 'dist/client');
-  if (fs.existsSync(clientDistDir)) {
-    app.use('/assets/*', async (c, next) => {
-      await next();
-      if (c.res.ok) {
-        c.header('Cache-Control', 'public, max-age=31536000, immutable');
-      }
-    });
-    app.use('/*', serveStatic({ root: './dist/client' }));
+    const clientDistDir = path.resolve(process.cwd(), 'dist/client');
+    if (fs.existsSync(clientDistDir)) {
+      app.use('/assets/*', async (c, next) => {
+        await next();
+        if (c.res.ok) {
+          c.header('Cache-Control', 'public, max-age=31536000, immutable');
+        }
+      });
+      app.use('/*', serveStatic({ root: './dist/client' }));
+    }
   }
 
   return app;

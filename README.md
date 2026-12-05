@@ -60,6 +60,17 @@ npm start
 
 Serves both the REST API and the production Sticker Desk UI on `http://localhost:3001`.
 
+### Deploy to Vercel
+
+GeckoStamp ships with a Node.js Vercel Serverless entrypoint ([api/index.ts](./api/index.ts)) and [vercel.json](./vercel.json) preconfigured to serve the Vite frontend from Vercel's CDN, bundle the OFL `.ttf` fonts (`assets/fonts/**`) for server-side PNG/WebP/GIF rasterization, and cache CoinGecko API responses at the Edge (`s-maxage` + `stale-while-revalidate`).
+
+1. Import the repository in Vercel (Node.js `22.x` is pinned via `engines` in `package.json`).
+2. Add Environment Variables in **Project Settings → Environment Variables**:
+   - `COINGECKO_API_KEY` — your CoinGecko Demo or Pro API key
+   - `COINGECKO_API_PLAN` — `pro`, `demo`, `auto`, or `keyless` (set `pro` or `demo` explicitly to skip cold-start auto-detection)
+   - _(Optional for bots)_ `PUBLIC_BASE_URL` (auto-detected from `VERCEL_PROJECT_PRODUCTION_URL` / `VERCEL_URL` if omitted), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_OWNER_USER_ID`, `TELEGRAM_WEBHOOK_SECRET`, `DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN`
+3. Deploy — then optionally point your Telegram webhook to `https://<your-domain>/api/v1/bots/telegram/webhook` and Discord Interactions Endpoint to `https://<your-domain>/api/v1/bots/discord/interactions`.
+
 ---
 
 ## Composable REST API (`/api/v1`)

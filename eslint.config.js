@@ -22,7 +22,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/server/**/*.ts', 'src/shared/**/*.ts'],
+    files: ['src/server/**/*.ts', 'src/shared/**/*.ts', 'api/**/*.ts', 'scripts/**/*.ts'],
     languageOptions: {
       globals: globals.node,
     },

@@ -1,6 +1,7 @@
 import { unzipSync } from 'fflate';
 import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
+import vercelHandler from '../../../api/index';
 import { createSticker } from '../../shared/sticker';
 import { createApp } from '../app';
 import { CoinGeckoClient } from '../services/coingecko';
@@ -388,5 +389,14 @@ describe('GeckoStamp REST API (/api/v1)', () => {
     expect(ssrfRes.status).toBe(403);
     const ssrfJson = await ssrfRes.json();
     expect(ssrfJson.error.code).toBe('IMAGE_HOST_NOT_ALLOWED');
+  });
+
+  it('exposes a Web Standard Vercel serverless fetch handler in api/index.ts', async () => {
+    const req = new Request('https://geckostamp.vercel.app/api/v1/stickers/presets');
+    const res = await vercelHandler.fetch(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(Array.isArray(json.recipes)).toBe(true);
+    expect(json.shapes).toContain('freeform');
   });
 });

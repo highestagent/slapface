@@ -79,6 +79,16 @@ function getBaseOrigin(reqUrl: string, configuredBase?: string): string {
   if (configuredBase && configuredBase.trim()) {
     return configuredBase.trim().replace(/\/+$/, '');
   }
+  const vercelHost = (
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ||
+    process.env.VERCEL_URL ||
+    ''
+  ).trim();
+  if (vercelHost) {
+    return vercelHost.startsWith('http')
+      ? vercelHost.replace(/\/+$/, '')
+      : `https://${vercelHost.replace(/\/+$/, '')}`;
+  }
   try {
     const parsed = new URL(reqUrl);
     return parsed.origin;

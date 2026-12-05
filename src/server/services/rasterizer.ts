@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
 import { strToU8, zipSync } from 'fflate';
 import type * as GifencTypes from 'gifenc';
@@ -17,8 +18,14 @@ const require = createRequire(import.meta.url);
 const { GIFEncoder, quantize, applyPalette } = require('gifenc') as typeof GifencTypes;
 
 function getBundledFontFiles(): string[] {
-  const fontsDir = path.resolve(process.cwd(), 'assets/fonts');
-  if (!fs.existsSync(fontsDir)) return [];
+  const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    path.resolve(process.cwd(), 'assets/fonts'),
+    path.resolve(moduleDir, '../../../assets/fonts'),
+    path.resolve(moduleDir, '../../assets/fonts'),
+  ];
+  const fontsDir = candidates.find((dir) => fs.existsSync(dir));
+  if (!fontsDir) return [];
   return fs
     .readdirSync(fontsDir)
     .filter((file) => file.endsWith('.ttf') || file.endsWith('.otf'))

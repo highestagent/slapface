@@ -107,7 +107,7 @@ export function createStickerRoutes(coingecko: CoinGeckoClient, imageProxy: Imag
 
     const headers: Record<string, string> = {
       'Content-Type': rendered.contentType,
-      'Cache-Control': 'public, max-age=60',
+      'Cache-Control': 'public, max-age=60, s-maxage=90, stale-while-revalidate=180',
       'X-Sticker-Format': rendered.extension,
       'X-Sticker-Dimensions': `${size}x${size}`,
       'X-Data-Sources': spec.sources.map((s) => s.sourceId).join(','),
@@ -219,6 +219,7 @@ export function createStickerRoutes(coingecko: CoinGeckoClient, imageProxy: Imag
         headers: {
           'Content-Type': rendered.contentType,
           'Content-Disposition': `inline; filename="${filename}"`,
+          'Cache-Control': 'public, max-age=60, s-maxage=90, stale-while-revalidate=180',
           'X-Market-Mood': result.mood.tier,
           'X-Sticker-Format': rendered.extension,
         },
@@ -262,6 +263,7 @@ export function createStickerRoutes(coingecko: CoinGeckoClient, imageProxy: Imag
         headers: {
           'Content-Type': rendered.contentType,
           'Content-Disposition': `inline; filename="${filename}"`,
+          'Cache-Control': 'public, max-age=60, s-maxage=90, stale-while-revalidate=180',
           'X-Battle-Winner': battle.winner,
           'X-Sticker-Format': rendered.extension,
         },
