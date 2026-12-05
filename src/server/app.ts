@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
+import { compress } from 'hono/compress';
 import { cors } from 'hono/cors';
 import { ZodError } from 'zod';
 import { createBotRoutes, type BotRoutesConfig } from './routes/bots';
@@ -28,6 +29,7 @@ export function createApp(deps: AppDependencies = {}) {
 
   const app = new Hono();
 
+  app.use('*', compress());
   app.use('/api/*', cors());
 
   app.onError((err, c) => {
@@ -125,20 +127,33 @@ export function createApp(deps: AppDependencies = {}) {
     const indexPath = path.resolve(process.cwd(), 'dist/client/index.html');
     if (fs.existsSync(indexPath)) {
       const html = fs.readFileSync(indexPath, 'utf-8');
+      c.header('Cache-Control', 'no-cache');
       return c.html(html);
     }
 
     return c.text('GeckoStamp API server running. Start Vite dev server for the Studio UI.', 404);
   });
 
-  // Serve self-hosted fonts & built client assets when present
+  // Serve self-hosted fonts & built client assets with long-lived immutable cache headers
   const fontsDir = path.resolve(process.cwd(), 'assets/fonts');
   if (fs.existsSync(fontsDir)) {
+    app.use('/fonts/*', async (c, next) => {
+      await next();
+      if (c.res.ok) {
+        c.header('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+    });
     app.use('/fonts/*', serveStatic({ root: './assets' }));
   }
 
   const clientDistDir = path.resolve(process.cwd(), 'dist/client');
   if (fs.existsSync(clientDistDir)) {
+    app.use('/assets/*', async (c, next) => {
+      await next();
+      if (c.res.ok) {
+        c.header('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+    });
     app.use('/*', serveStatic({ root: './dist/client' }));
   }
 

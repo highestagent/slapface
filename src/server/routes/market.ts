@@ -59,6 +59,7 @@ export function createMarketRoutes(coingecko: CoinGeckoClient, imageProxy: Image
       sparkline,
     });
 
+    c.header('Cache-Control', 'public, max-age=45, stale-while-revalidate=90');
     return c.json({ vsCurrency, count: coins.length, coins });
   });
 
@@ -113,6 +114,7 @@ export function createMarketRoutes(coingecko: CoinGeckoClient, imageProxy: Image
       page: Number.isFinite(page) ? page : 1,
     });
 
+    c.header('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
     return c.json({
       source: payload.source,
       page: Number.isFinite(page) ? Math.max(1, page) : 1,
@@ -131,6 +133,7 @@ export function createMarketRoutes(coingecko: CoinGeckoClient, imageProxy: Image
 
   router.get('/trending', async (c) => {
     const trending = await coingecko.getTrending();
+    c.header('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
     return c.json(trending);
   });
 
