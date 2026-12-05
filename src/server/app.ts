@@ -4,14 +4,17 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { ZodError } from 'zod';
+import { createBotRoutes, type BotRoutesConfig } from './routes/bots';
 import { createMarketRoutes } from './routes/market';
 import { createStickerRoutes } from './routes/stickers';
 import { CoinGeckoApiError, CoinGeckoClient } from './services/coingecko';
 import { ImageProxyError, ImageProxyService } from './services/image-proxy';
+import { TelegramBotError } from './services/telegram';
 
 export interface AppDependencies {
   coingecko?: CoinGeckoClient;
   imageProxy?: ImageProxyService;
+  bots?: BotRoutesConfig;
 }
 
 export function createApp(deps: AppDependencies = {}) {
@@ -66,6 +69,18 @@ export function createApp(deps: AppDependencies = {}) {
       );
     }
 
+    if (err instanceof TelegramBotError) {
+      return c.json(
+        {
+          error: {
+            code: err.code,
+            message: err.message,
+          },
+        },
+        err.status as 400 | 401 | 502 | 503,
+      );
+    }
+
     if (err instanceof SyntaxError) {
       return c.json(
         {
@@ -91,6 +106,7 @@ export function createApp(deps: AppDependencies = {}) {
 
   app.route('/api/v1', createMarketRoutes(coingecko, imageProxy));
   app.route('/api/v1', createStickerRoutes(coingecko, imageProxy));
+  app.route('/api/v1', createBotRoutes(coingecko, imageProxy, deps.bots));
 
   app.notFound((c) => {
     if (c.req.path.startsWith('/api/')) {
