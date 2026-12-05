@@ -475,9 +475,11 @@ function renderAssetAvatar(
     : `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${rx}" fill="${accent}" opacity="0.16" />
        <text x="${cx}" y="${cy + size * 0.11}" text-anchor="middle" font-family="${FONT_DISPLAY}" font-weight="700" font-size="${Math.round(size * 0.31)}" fill="${accent}">${escapeXml(fallbackLetters)}</text>`;
 
+  const backingFill = href && palette.isDark ? '#F4F6FA' : palette.surfaceChip;
+
   const svg = `<g${transform}>
     ${ringMarkup}
-    <rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${rx}" fill="${palette.surfaceChip}" />
+    <rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${rx}" fill="${backingFill}" />
     ${imageMarkup}
     <rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${rx}" fill="none" stroke="${palette.borderHairline}" stroke-width="1.5" />
   </g>`;
@@ -885,8 +887,8 @@ export function renderStickerSvg(
         const labelX = totalW + 16;
         const midY = cursorY + blockH / 2;
         contentParts.push(`<g>
-          <text x="${labelX}" y="${midY - 3}" font-family="${FONT_DISPLAY}" font-weight="700" font-size="18" fill="${palette.inkPrimary}">${escapeXml(truncateText(`${idA.symbol} × ${idB.symbol}`, 16))}</text>
-          <text x="${labelX}" y="${midY + 16}" font-family="${FONT_SANS}" font-weight="500" font-size="12" fill="${palette.inkMuted}">${escapeXml(truncateText(`${idA.name} / ${idB.name}`, 24))}</text>
+          <text x="${labelX}" y="${midY - 3}" font-family="${FONT_DISPLAY}" font-weight="700" font-size="18" fill="${palette.inkPrimary}">${escapeXml(truncateText(`${idA.symbol} × ${idB.symbol}`, 18))}</text>
+          <text x="${labelX}" y="${midY + 16}" font-family="${FONT_SANS}" font-weight="500" font-size="12" fill="${palette.inkMuted}">${escapeXml(truncateText(`${idA.name} / ${idB.name}`, 32))}</text>
         </g>`);
       }
     } else if (block.kind === 'price-delta') {

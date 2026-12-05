@@ -106,6 +106,51 @@ describe('CoinGeckoClient', () => {
     expect(seenRequests[1]?.headers['x-cg-pro-api-key']).toBe('CG-TEST-FAKE-KEY');
   });
 
+  it('handles concurrent Demo-to-Pro auto-switches without failing in-flight siblings', async () => {
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      await new Promise((r) => setTimeout(r, 10));
+
+      if (url.startsWith('https://api.coingecko.com')) {
+        return new Response(
+          JSON.stringify({
+            error_code: 10010,
+            error_message:
+              'If you are using Pro API key, please change your root URL from api.coingecko.com to pro-api.coingecko.com',
+          }),
+          { status: 400, headers: { 'content-type': 'application/json' } },
+        );
+      }
+
+      if (url.includes('/ping')) {
+        return new Response(JSON.stringify({ gecko_says: '(V3) To the Moon!' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+
+      return new Response(
+        JSON.stringify([{ id: 'bitcoin', symbol: 'btc', name: 'Bitcoin', current_price: 94000 }]),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    const client = new CoinGeckoClient({
+      apiKey: 'CG-TEST-PRO-KEY',
+      plan: 'auto',
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+
+    const [ping, markets] = await Promise.all([
+      client.ping(),
+      client.getCoinsMarkets({ ids: ['bitcoin'], vsCurrency: 'usd' }),
+    ]);
+
+    expect(ping.ok).toBe(true);
+    expect(markets[0]?.id).toBe('bitcoin');
+    expect(client.getActiveMode()).toBe('pro');
+  });
+
   it('uses GeckoTerminal base URL for onchain calls in keyless mode', async () => {
     const urls: string[] = [];
     const mockFetch = vi.fn(async (input: RequestInfo | URL) => {

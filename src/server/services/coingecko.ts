@@ -203,7 +203,8 @@ export class CoinGeckoClient {
     query: Record<string, string | number | boolean | undefined> = {},
     allowModeSwitch = true,
   ): Promise<T> {
-    const { url, headers } = this.buildRequest(path, query, this.activeMode);
+    const requestMode = this.activeMode;
+    const { url, headers } = this.buildRequest(path, query, requestMode);
 
     let response: Response;
     try {
@@ -231,14 +232,24 @@ export class CoinGeckoClient {
     }
 
     const parsed = parseCgErrorCode(errorBody);
+    const msgLower = parsed.message?.toLowerCase() ?? '';
 
-    // Automatic Demo <-> Pro plan switching when COINGECKO_API_PLAN=auto
+    // Automatic Demo <-> Pro plan switching when COINGECKO_API_PLAN=auto,
+    // safe even when multiple startup requests race concurrently.
     if (allowModeSwitch && this.configuredPlan === 'auto' && this.apiKey) {
-      if (parsed.code === 10010 && this.activeMode === 'demo') {
+      const needsPro =
+        requestMode === 'demo' &&
+        (parsed.code === 10010 || msgLower.includes('pro-api.coingecko.com'));
+      if (needsPro) {
         this.activeMode = 'pro';
         return this.requestJson<T>(path, query, false);
       }
-      if (parsed.code === 10011 && this.activeMode === 'pro') {
+
+      const needsDemo =
+        requestMode === 'pro' &&
+        (parsed.code === 10011 ||
+          (msgLower.includes('demo') && msgLower.includes('api.coingecko.com')));
+      if (needsDemo) {
         this.activeMode = 'demo';
         return this.requestJson<T>(path, query, false);
       }

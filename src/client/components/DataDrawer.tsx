@@ -244,8 +244,8 @@ export function DataDrawer({
               className="text-input"
               placeholder={
                 mode === 'coins-nfts'
-                  ? 'Search coins or NFTs (e.g. solana, pudgy)…'
-                  : 'Search DEX pools (e.g. pepe, weth)…'
+                  ? 'Search coins or NFTs (solana, pudgy)…'
+                  : 'Search DEX pools (pepe, weth)…'
               }
               value={query}
               onChange={(e) => setQuery(e.target.value)}
