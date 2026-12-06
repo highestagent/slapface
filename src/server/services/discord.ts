@@ -70,6 +70,66 @@ export const DISCORD_SLASH_COMMANDS: DiscordSlashCommandDef[] = [
       },
     ],
   },
+  {
+    name: 'raid',
+    description: 'Cook a live memecoin raid sticker from any ticker or contract address',
+    options: [
+      {
+        type: 3,
+        name: 'token',
+        description: 'Ticker (pepe, wif, bonk) or Solana/EVM contract address',
+        required: true,
+      },
+      {
+        type: 5,
+        name: 'animated',
+        description: 'Render as a looping animated GIF raid sticker',
+        required: false,
+      },
+    ],
+  },
+  {
+    name: 'flip',
+    description: 'Launch a Memecoin Flippening VS sticker comparing 24h pump & MCAP',
+    options: [
+      {
+        type: 3,
+        name: 'left',
+        description: 'Left ticker or CA (e.g. pepe)',
+        required: true,
+      },
+      {
+        type: 3,
+        name: 'right',
+        description: 'Right ticker or CA (e.g. wif)',
+        required: true,
+      },
+      {
+        type: 5,
+        name: 'animated',
+        description: 'Render as a looping animated GIF battle',
+        required: false,
+      },
+    ],
+  },
+  {
+    name: 'mcap',
+    description: 'Cook a Market Cap Milestone progress bar flex sticker for any coin or CA',
+    options: [
+      {
+        type: 3,
+        name: 'token',
+        description: 'Ticker or Solana/EVM contract address (e.g. wif, bonk)',
+        required: true,
+      },
+      {
+        type: 5,
+        name: 'animated',
+        description: 'Render as a looping animated GIF flex sticker',
+        required: false,
+      },
+    ],
+  },
 ];
 
 // ASN.1 SPKI DER prefix for a raw 32-byte Ed25519 public key

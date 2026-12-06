@@ -12,27 +12,35 @@ import {
   Globe,
   GripHorizontal,
   Palette,
+  Rocket,
   Search,
   Send,
   Smile,
   Sparkles,
   Swords,
   Tag,
+  Target,
   Trash2,
   TrendingUp,
   Type,
+  Upload,
   Wand2,
   Zap,
 } from 'lucide-react';
 import {
   ANIMATION_PRESETS,
   DOODLE_CATALOG,
+  HOT_MEMECOIN_MATCHUPS,
   HOT_VS_MATCHUPS,
   STAMP_TONES,
   STARTER_RECIPES,
   STICKER_PALETTES,
+  formatCompactCurrency,
   formatSignedPercent,
   formatSplitPrice,
+  getMemecoinDelta,
+  getMemecoinMcap,
+  getMemecoinTicker,
   renderDoodleInnerSvg,
   renderStickerSvg,
   type DataSourceSpec,
@@ -50,11 +58,14 @@ import {
   fetchNftMarkets,
   fetchOnchainPools,
   proxiedImage,
+  resolveMemecoin,
   searchCoinGecko,
   triggerBlobDownload,
+  type MemecoinResolveResponse,
   type OnchainPoolItem,
   type SearchResponse,
 } from '../lib/api';
+import { compressMascotFile } from '../lib/mascotUpload';
 import type { BoxTab, DragDropPayload, PackEntry } from '../state/useStudioStore';
 
 export const DRAG_MIME = 'application/x-slapface-payload';
@@ -64,6 +75,8 @@ interface StickerBoxProps {
   onSelectTab: (tab: BoxTab) => void;
   activeSources: DataSourceSpec[];
   topCoins: ResolvedCoinData[];
+  memecoins: ResolvedCoinData[];
+  loadingMemecoins: boolean;
   trendingNfts: ResolvedTrendingItem[];
   vsCurrency: string;
   onChangeCurrency: (cur: string) => void;
@@ -74,6 +87,15 @@ interface StickerBoxProps {
   generatingPack: boolean;
   onAutoMoodNft: (nftId: string) => void;
   onFloorBattle: (leftId: string, rightId: string) => void;
+  onGenerateMemecoinRaidPack: (query: string) => void;
+  onMemecoinAutoMood: (query: string) => void;
+  onMemecoinFlip: (left: string, right: string) => void;
+  onMemecoinMilestone: (query: string, targetUsd?: number) => void;
+  customMascotUrl: string | null;
+  useMascotInRaid: boolean;
+  onChangeUseMascotInRaid: (val: boolean) => void;
+  onSetCustomMascotUrl: (uri: string | null) => void;
+  onSlapMascotToCanvas: (uri: string) => void;
   runningViral: boolean;
   onOpenTelegramPublish: () => void;
   onApplyRecipe: (recipe: StickerRecipe) => void;
@@ -93,11 +115,13 @@ interface StickerBoxProps {
 const TAB_SHEET_TITLES: Record<BoxTab, string> = {
   nfts: 'NFT Collections & Battles',
   memes: 'Viral Meme Props & Captions',
-  coins: 'Coins & Onchain DEX',
+  coins: 'Memecoins, CA Raid Kit & Coins',
   data: 'Live CoinGecko Widgets',
   style: 'Shapes, Motion & Palettes',
   sheet: 'Meme Sticker Pack',
 };
+
+const QUICK_MEMECOIN_CHIPS = ['pepe', 'wif', 'bonk', 'spx6900', 'popcat', 'brett'];
 
 const NFT_CHAIN_FILTERS: Array<{ id: string; label: string }> = [
   { id: '', label: 'All' },
@@ -244,6 +268,8 @@ export const StickerBox = memo(function StickerBox({
   onSelectTab,
   activeSources,
   topCoins,
+  memecoins,
+  loadingMemecoins,
   trendingNfts,
   vsCurrency,
   onChangeCurrency,
@@ -254,6 +280,15 @@ export const StickerBox = memo(function StickerBox({
   generatingPack,
   onAutoMoodNft,
   onFloorBattle,
+  onGenerateMemecoinRaidPack,
+  onMemecoinAutoMood,
+  onMemecoinFlip,
+  onMemecoinMilestone,
+  customMascotUrl,
+  useMascotInRaid,
+  onChangeUseMascotInRaid,
+  onSetCustomMascotUrl,
+  onSlapMascotToCanvas,
   runningViral,
   onOpenTelegramPublish,
   onApplyRecipe,
@@ -287,11 +322,59 @@ export const StickerBox = memo(function StickerBox({
   const [loadingMoreNfts, setLoadingMoreNfts] = useState(false);
   const [marketsError, setMarketsError] = useState<string | null>(null);
 
+  const [coinSubTab, setCoinSubTab] = useState<'memecoins' | 'flip' | 'mascot' | 'top'>(
+    'memecoins',
+  );
+  const [caInput, setCaInput] = useState('');
+  const [resolvingCa, setResolvingCa] = useState(false);
+  const [resolvedCa, setResolvedCa] = useState<MemecoinResolveResponse | null>(null);
+  const [caError, setCaError] = useState<string | null>(null);
+  const [flipLeft, setFlipLeft] = useState('pepe');
+  const [flipRight, setFlipRight] = useState('wif');
+  const [mascotMeta, setMascotMeta] = useState<string | null>(null);
+  const [mascotBindQuery, setMascotBindQuery] = useState('pepe');
+  const [uploadingMascot, setUploadingMascot] = useState(false);
+
   const [coinMode, setCoinMode] = useState<'coins' | 'onchain'>('coins');
   const [coinQuery, setCoinQuery] = useState('');
   const [coinSearch, setCoinSearch] = useState<SearchResponse | null>(null);
   const [onchainPools, setOnchainPools] = useState<OnchainPoolItem[]>([]);
   const [searchingCoins, setSearchingCoins] = useState(false);
+
+  const handleResolveCa = async (queryOverride?: string) => {
+    const q = (queryOverride ?? caInput).trim();
+    if (!q) return;
+    if (queryOverride !== undefined) setCaInput(queryOverride);
+    setResolvingCa(true);
+    setCaError(null);
+    try {
+      const res = await resolveMemecoin(q);
+      setResolvedCa(res);
+    } catch (err) {
+      setResolvedCa(null);
+      setCaError(err instanceof Error ? err.message : 'Could not find that ticker or CA');
+    } finally {
+      setResolvingCa(false);
+    }
+  };
+
+  const handleMascotFileChange = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadingMascot(true);
+    try {
+      const compressed = await compressMascotFile(file);
+      onSetCustomMascotUrl(compressed.dataUri);
+      const kb = Math.max(1, Math.round(compressed.bytes / 1024));
+      setMascotMeta(
+        `${compressed.mime === 'image/png' ? 'PNG' : 'JPG'} · ${compressed.width}×${compressed.height} · ${kb} KB`,
+      );
+      onNotify(`Mascot ready (${kb} KB)! Tap "Slap onto Canvas" or cook a 6-Pack 🎭`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Could not load that image');
+    } finally {
+      setUploadingMascot(false);
+    }
+  };
 
   const [packFormat, setPackFormat] = useState<'webp' | 'png' | 'svg' | 'all'>('webp');
   const [packBg, setPackBg] = useState<'cobalt' | 'dark' | 'cream'>('cobalt');
@@ -1034,173 +1117,630 @@ export const StickerBox = memo(function StickerBox({
           </>
         )}
 
-        {/* TAB 3: COINS & ONCHAIN DEX */}
+        {/* TAB 3: MEMECOINS RAID KIT, FLIPPENING VS, CUSTOM MASCOT & TOP COINS */}
         {activeTab === 'coins' && (
           <>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <div className="play-search-wrap" style={{ flex: 1 }}>
-                <Search size={14} />
-                <input
-                  type="text"
-                  className="play-input"
-                  placeholder={coinMode === 'coins' ? 'Find coin (pepe, sol)…' : 'DEX pool…'}
-                  value={coinQuery}
-                  onChange={(e) => setCoinQuery(e.target.value)}
-                />
-              </div>
-              <select
-                className="play-select"
-                style={{ width: 72, padding: '0 8px' }}
-                value={vsCurrency}
-                onChange={(e) => onChangeCurrency(e.target.value)}
-                aria-label="Quote currency"
-              >
-                <option value="usd">USD</option>
-                <option value="eur">EUR</option>
-                <option value="gbp">GBP</option>
-                <option value="btc">BTC</option>
-                <option value="eth">ETH</option>
-              </select>
-            </div>
-
-            <div className="segmented">
+            <div className="nft-mode-bar" role="tablist" aria-label="Memecoin and Coin modes">
               <button
                 type="button"
-                className={`seg-btn ${coinMode === 'coins' ? 'active' : ''}`}
-                onClick={() => setCoinMode('coins')}
+                role="tab"
+                aria-selected={coinSubTab === 'memecoins'}
+                className={`nft-mode-pill ${coinSubTab === 'memecoins' ? 'active' : ''}`}
+                onClick={() => setCoinSubTab('memecoins')}
               >
-                Live Coins
+                🔥 Memes
               </button>
               <button
                 type="button"
-                className={`seg-btn ${coinMode === 'onchain' ? 'active' : ''}`}
-                onClick={() => setCoinMode('onchain')}
+                role="tab"
+                aria-selected={coinSubTab === 'flip'}
+                className={`nft-mode-pill ${coinSubTab === 'flip' ? 'active' : ''}`}
+                onClick={() => setCoinSubTab('flip')}
               >
-                Onchain DEX
+                ⚔️ Flip VS
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={coinSubTab === 'mascot'}
+                className={`nft-mode-pill ${coinSubTab === 'mascot' ? 'active' : ''}`}
+                onClick={() => setCoinSubTab('mascot')}
+              >
+                🎭 Mascot
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={coinSubTab === 'top'}
+                className={`nft-mode-pill ${coinSubTab === 'top' ? 'active' : ''}`}
+                onClick={() => setCoinSubTab('top')}
+              >
+                Top Coins
               </button>
             </div>
 
-            {coinMode === 'onchain' ? (
-              <div>
-                <div className="box-section-head">
-                  <span>GeckoTerminal Pools</span>
-                  <span className="box-section-sub">
-                    {searchingCoins ? '…' : onchainPools.length}
-                  </span>
-                </div>
-                {onchainPools.length === 0 ? (
-                  <div className="export-item-sub">
-                    Search any memecoin ticker or contract address to drag live DEX prices onto your
-                    sticker.
+            {coinSubTab === 'memecoins' && (
+              <>
+                <div className="ca-raid-hero">
+                  <div className="ca-raid-hero-head">
+                    <Rocket size={15} aria-hidden="true" />
+                    <span>Paste Any Contract Address or $Ticker</span>
                   </div>
-                ) : (
+                  <div className="ca-raid-input-row">
+                    <input
+                      type="text"
+                      className="play-input"
+                      placeholder="Solana / Base / ETH CA or $PEPE…"
+                      value={caInput}
+                      onChange={(e) => setCaInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void handleResolveCa();
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="toy-btn toy-btn-sunny toy-btn-sm"
+                      style={{ flexShrink: 0, height: 36 }}
+                      disabled={resolvingCa || !caInput.trim()}
+                      onClick={() => void handleResolveCa()}
+                    >
+                      {resolvingCa ? '…' : 'Lookup'}
+                    </button>
+                  </div>
+
+                  <div className="ca-quick-chips">
+                    {QUICK_MEMECOIN_CHIPS.map((slug) => (
+                      <button
+                        key={slug}
+                        type="button"
+                        className="mini-pill-btn"
+                        style={{ height: 22, fontSize: 10.5 }}
+                        onClick={() => void handleResolveCa(slug)}
+                      >
+                        ${slug.toUpperCase()}
+                      </button>
+                    ))}
+                  </div>
+
+                  {caError && <div className="error-banner">{caError}</div>}
+
+                  {resolvedCa && (
+                    <div className="ca-resolved-card">
+                      <div className="ca-resolved-top">
+                        <NftThumb
+                          imageUrl={
+                            useMascotInRaid && customMascotUrl
+                              ? customMascotUrl
+                              : resolvedCa.token.imageUrl
+                          }
+                          label={resolvedCa.token.symbol}
+                          seed={resolvedCa.sourceSpec.sourceId}
+                        />
+                        <div className="ca-resolved-info">
+                          <div className="ca-resolved-title">
+                            <span>{getMemecoinTicker(resolvedCa.token)}</span>
+                            <span className="ca-chain-pill">
+                              {resolvedCa.token.kind === 'onchain'
+                                ? resolvedCa.token.network.toUpperCase()
+                                : 'COINGECKO'}
+                            </span>
+                          </div>
+                          <div className="ca-resolved-meta">
+                            <span>
+                              MCAP {formatCompactCurrency(getMemecoinMcap(resolvedCa.token))}
+                            </span>
+                            <span
+                              className={
+                                (getMemecoinDelta(resolvedCa.token) ?? 0) >= 0
+                                  ? 'delta-pos'
+                                  : 'delta-neg'
+                              }
+                            >
+                              {formatSignedPercent(getMemecoinDelta(resolvedCa.token))}
+                            </span>
+                            <span>
+                              🎯 {resolvedCa.milestone.progressPct}% →{' '}
+                              {resolvedCa.milestone.targetLabel}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="ca-action-grid">
+                        <button
+                          type="button"
+                          className="toy-btn toy-btn-berry toy-btn-sm"
+                          disabled={generatingPack}
+                          onClick={() => {
+                            const q =
+                              resolvedCa.token.kind === 'coin'
+                                ? resolvedCa.token.id
+                                : `${resolvedCa.token.network}:${resolvedCa.token.address}`;
+                            onGenerateMemecoinRaidPack(q);
+                          }}
+                        >
+                          <Rocket size={13} aria-hidden="true" />
+                          <span>{generatingPack ? 'Cooking…' : 'Raid 6-Pack'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="toy-btn toy-btn-sunny toy-btn-sm"
+                          disabled={runningViral}
+                          onClick={() => {
+                            const q =
+                              resolvedCa.token.kind === 'coin'
+                                ? resolvedCa.token.id
+                                : `${resolvedCa.token.network}:${resolvedCa.token.address}`;
+                            onMemecoinMilestone(q);
+                          }}
+                        >
+                          <Target size={13} aria-hidden="true" />
+                          <span>MCAP GIF</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="toy-btn toy-btn-sm"
+                          disabled={runningViral}
+                          onClick={() => {
+                            const q =
+                              resolvedCa.token.kind === 'coin'
+                                ? resolvedCa.token.id
+                                : `${resolvedCa.token.network}:${resolvedCa.token.address}`;
+                            onMemecoinAutoMood(q);
+                          }}
+                        >
+                          <Zap size={13} aria-hidden="true" />
+                          <span>Auto-Mood</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="toy-btn toy-btn-sm"
+                          onClick={() => {
+                            const mascot =
+                              useMascotInRaid && customMascotUrl ? customMascotUrl : undefined;
+                            if (resolvedCa.token.kind === 'coin') {
+                              onQuickAdd({
+                                kind: 'coin',
+                                id: resolvedCa.token.id,
+                                vsCurrency: 'usd',
+                                withPrice: true,
+                                customImageUrl: mascot,
+                              });
+                            } else {
+                              onQuickAdd({
+                                kind: 'onchain',
+                                network: resolvedCa.token.network,
+                                address: resolvedCa.token.address,
+                                withPrice: true,
+                                customImageUrl: mascot,
+                              });
+                            }
+                          }}
+                        >
+                          <span>+ Drop</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <div className="box-section-head">
+                    <span>Trending Memecoins</span>
+                    <span className="box-section-sub">
+                      {loadingMemecoins ? 'LOADING…' : `${memecoins.length} LIVE`}
+                    </span>
+                  </div>
                   <div className="peel-grid-2">
-                    {onchainPools.slice(0, 8).map((pool) => {
-                      if (!pool.baseTokenAddress) return null;
+                    {memecoins.slice(0, 16).map((coin) => {
+                      const pos = (coin.priceChange24h ?? 0) >= 0;
                       const payload: DragDropPayload = {
-                        kind: 'layer',
-                        layerType: 'price',
-                        sourceSpec: {
-                          sourceId: `onchain:${pool.network}:${pool.baseTokenAddress.slice(0, 8)}`,
-                          kind: 'onchain',
-                          network: pool.network,
-                          address: pool.baseTokenAddress,
-                        },
+                        kind: 'coin',
+                        id: coin.id,
+                        vsCurrency: 'usd',
+                        withPrice: true,
+                        customImageUrl:
+                          useMascotInRaid && customMascotUrl ? customMascotUrl : undefined,
                       };
                       return (
                         <div
-                          key={pool.id}
+                          key={coin.id}
+                          className="peel-tile memecoin-tile"
+                          draggable
+                          onDragStart={(e) => startDrag(e, payload)}
+                          onClick={() => onQuickAdd(payload)}
+                        >
+                          <NftThumb imageUrl={coin.imageUrl} label={coin.symbol} seed={coin.id} />
+                          <div className="peel-tile-name">${coin.symbol.toUpperCase()}</div>
+                          <div className="peel-tile-meta">
+                            {formatCompactCurrency(coin.marketCap)}{' '}
+                            <span className={pos ? 'delta-pos' : 'delta-neg'}>
+                              {formatSignedPercent(coin.priceChange24h)}
+                            </span>
+                          </div>
+                          <div className="memecoin-tile-actions">
+                            <button
+                              type="button"
+                              className="mini-pill-btn"
+                              style={{ height: 22, fontSize: 10, padding: '0 6px' }}
+                              disabled={generatingPack}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onGenerateMemecoinRaidPack(coin.id);
+                              }}
+                              title={`Cook 6-Sticker Raid Pack for $${coin.symbol.toUpperCase()}`}
+                            >
+                              🚀 6-Pack
+                            </button>
+                            <button
+                              type="button"
+                              className="mini-pill-btn"
+                              style={{ height: 22, fontSize: 10, padding: '0 6px' }}
+                              disabled={runningViral}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onMemecoinMilestone(coin.id);
+                              }}
+                              title={`Cook MCAP Goal sticker for $${coin.symbol.toUpperCase()}`}
+                            >
+                              🎯 MCAP
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {coinSubTab === 'flip' && (
+              <div className="vs-arena-card">
+                <div className="vs-arena-title">
+                  <Swords size={15} aria-hidden="true" />
+                  <span>Memecoin Flippening Arena</span>
+                </div>
+                <div className="export-item-sub" style={{ marginBottom: 8 }}>
+                  Pit any two memecoins or DEX contract addresses head-to-head on 24h pump &amp;
+                  Market Cap flippening multiple.
+                </div>
+                <div className="vs-matchup-list">
+                  {HOT_MEMECOIN_MATCHUPS.map((m) => (
+                    <button
+                      key={`${m.leftQuery}-${m.rightQuery}`}
+                      type="button"
+                      className="vs-matchup-btn"
+                      disabled={runningViral}
+                      onClick={() => {
+                        setFlipLeft(m.leftQuery);
+                        setFlipRight(m.rightQuery);
+                        onMemecoinFlip(m.leftQuery, m.rightQuery);
+                      }}
+                    >
+                      <span>{m.label}</span>
+                      <span className="vs-badge">FLIP!</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="vs-custom-row">
+                  <input
+                    type="text"
+                    className="play-input"
+                    placeholder="Coin A or CA (pepe)"
+                    value={flipLeft}
+                    onChange={(e) => setFlipLeft(e.target.value)}
+                  />
+                  <span className="vs-mid">VS</span>
+                  <input
+                    type="text"
+                    className="play-input"
+                    placeholder="Coin B or CA (wif)"
+                    value={flipRight}
+                    onChange={(e) => setFlipRight(e.target.value)}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="toy-btn toy-btn-berry toy-btn-sm"
+                  style={{ width: '100%', marginTop: 8 }}
+                  disabled={runningViral || !flipLeft.trim() || !flipRight.trim()}
+                  onClick={() => onMemecoinFlip(flipLeft.trim(), flipRight.trim())}
+                >
+                  <Swords size={14} aria-hidden="true" />
+                  <span>{runningViral ? 'Cooking Flippening…' : 'Start Flippening Battle!'}</span>
+                </button>
+              </div>
+            )}
+
+            {coinSubTab === 'mascot' && (
+              <div className="mascot-card">
+                <div className="ca-raid-hero-head">
+                  <Upload size={15} aria-hidden="true" />
+                  <span>Slap Your Community Mascot</span>
+                </div>
+                <div className="export-item-sub">
+                  Upload any transparent PNG or JPG mascot, pair it with live CoinGecko or DEX
+                  contract data, and auto-generate a full 6-Sticker Telegram Raid Pack!
+                </div>
+
+                {customMascotUrl ? (
+                  <div className="mascot-preview-wrap">
+                    <img
+                      src={customMascotUrl}
+                      alt="Uploaded custom mascot"
+                      className="mascot-preview-img"
+                    />
+                    <div className="mascot-preview-meta">
+                      <strong>Mascot Loaded ✨</strong>
+                      <span>{mascotMeta ?? 'Compressed PNG/JPG'}</span>
+                      <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                        <button
+                          type="button"
+                          className="toy-btn toy-btn-sunny toy-btn-sm"
+                          onClick={() => onSlapMascotToCanvas(customMascotUrl)}
+                        >
+                          Slap on Canvas
+                        </button>
+                        <button
+                          type="button"
+                          className="toy-btn toy-btn-sm"
+                          onClick={() => {
+                            onSetCustomMascotUrl(null);
+                            setMascotMeta(null);
+                          }}
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <label className="mascot-dropzone">
+                    <Upload size={22} aria-hidden="true" />
+                    <strong>
+                      {uploadingMascot ? 'Compressing Mascot…' : 'Drop or Pick Mascot PNG / JPG'}
+                    </strong>
+                    <span>Auto-sized under 48 KB for crisp PNG, GIF &amp; TG WebP packs</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        void handleMascotFileChange(file);
+                      }}
+                    />
+                  </label>
+                )}
+
+                {customMascotUrl && (
+                  <>
+                    <label className="toggle-row" style={{ marginTop: 4 }}>
+                      <span>Use my mascot in Raid 6-Packs &amp; Stickers</span>
+                      <input
+                        type="checkbox"
+                        checked={useMascotInRaid}
+                        onChange={(e) => onChangeUseMascotInRaid(e.target.checked)}
+                      />
+                    </label>
+
+                    <label
+                      className="toy-btn toy-btn-sm"
+                      style={{ width: '100%', cursor: 'pointer', justifyContent: 'center' }}
+                    >
+                      <Upload size={13} aria-hidden="true" />
+                      <span>Swap Mascot Image</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        style={{ display: 'none' }}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          void handleMascotFileChange(file);
+                        }}
+                      />
+                    </label>
+                  </>
+                )}
+
+                <div className="mascot-bind-box">
+                  <div className="box-section-head" style={{ marginBottom: 6 }}>
+                    <span>Bind to Live Ticker or CA</span>
+                    <span className="box-section-sub">6-STICKER RAID PACK</span>
+                  </div>
+                  <input
+                    type="text"
+                    className="play-input"
+                    placeholder="Ticker (pepe, wif) or Solana/Base CA…"
+                    value={mascotBindQuery}
+                    onChange={(e) => setMascotBindQuery(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="toy-btn toy-btn-berry toy-btn-sm"
+                    style={{ width: '100%', marginTop: 8 }}
+                    disabled={generatingPack || !mascotBindQuery.trim()}
+                    onClick={() => onGenerateMemecoinRaidPack(mascotBindQuery.trim())}
+                  >
+                    <Rocket size={14} aria-hidden="true" />
+                    <span>
+                      {generatingPack
+                        ? 'Cooking 6-Pack…'
+                        : customMascotUrl
+                          ? 'Cook Mascot Raid 6-Pack!'
+                          : 'Cook Raid 6-Pack!'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {coinSubTab === 'top' && (
+              <>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <div className="play-search-wrap" style={{ flex: 1 }}>
+                    <Search size={14} />
+                    <input
+                      type="text"
+                      className="play-input"
+                      placeholder={coinMode === 'coins' ? 'Find coin (btc, sol)…' : 'DEX pool…'}
+                      value={coinQuery}
+                      onChange={(e) => setCoinQuery(e.target.value)}
+                    />
+                  </div>
+                  <select
+                    className="play-select"
+                    style={{ width: 72, padding: '0 8px' }}
+                    value={vsCurrency}
+                    onChange={(e) => onChangeCurrency(e.target.value)}
+                    aria-label="Quote currency"
+                  >
+                    <option value="usd">USD</option>
+                    <option value="eur">EUR</option>
+                    <option value="gbp">GBP</option>
+                    <option value="btc">BTC</option>
+                    <option value="eth">ETH</option>
+                  </select>
+                </div>
+
+                <div className="segmented">
+                  <button
+                    type="button"
+                    className={`seg-btn ${coinMode === 'coins' ? 'active' : ''}`}
+                    onClick={() => setCoinMode('coins')}
+                  >
+                    Live Coins
+                  </button>
+                  <button
+                    type="button"
+                    className={`seg-btn ${coinMode === 'onchain' ? 'active' : ''}`}
+                    onClick={() => setCoinMode('onchain')}
+                  >
+                    Onchain DEX
+                  </button>
+                </div>
+
+                {coinMode === 'onchain' ? (
+                  <div>
+                    <div className="box-section-head">
+                      <span>GeckoTerminal Pools</span>
+                      <span className="box-section-sub">
+                        {searchingCoins ? '…' : onchainPools.length}
+                      </span>
+                    </div>
+                    {onchainPools.length === 0 ? (
+                      <div className="export-item-sub">
+                        Search any memecoin ticker or contract address to drag live DEX prices onto
+                        your sticker.
+                      </div>
+                    ) : (
+                      <div className="peel-grid-2">
+                        {onchainPools.slice(0, 8).map((pool) => {
+                          if (!pool.baseTokenAddress) return null;
+                          const payload: DragDropPayload = {
+                            kind: 'onchain',
+                            network: pool.network,
+                            address: pool.baseTokenAddress,
+                            withPrice: true,
+                          };
+                          return (
+                            <div
+                              key={pool.id}
+                              className="peel-tile"
+                              draggable
+                              onDragStart={(e) => startDrag(e, payload)}
+                              onClick={() => onQuickAdd(payload)}
+                            >
+                              <div className="peel-tile-name">{pool.name}</div>
+                              <div className="peel-tile-meta">
+                                {pool.network.toUpperCase()} ·{' '}
+                                {pool.priceUsd !== null ? `$${pool.priceUsd.toPrecision(3)}` : '—'}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                ) : coinSearch ? (
+                  <div className="peel-grid-2">
+                    {coinSearch.coins.slice(0, 10).map((coin) => {
+                      const payload: DragDropPayload = {
+                        kind: 'coin',
+                        id: coin.id,
+                        vsCurrency,
+                        withPrice: true,
+                      };
+                      return (
+                        <div
+                          key={coin.id}
                           className="peel-tile"
                           draggable
                           onDragStart={(e) => startDrag(e, payload)}
                           onClick={() => onQuickAdd(payload)}
                         >
-                          <div className="peel-tile-name">{pool.name}</div>
+                          {coin.imageUrl && (
+                            <img
+                              src={proxiedImage(coin.imageUrl) ?? ''}
+                              alt=""
+                              width={42}
+                              height={42}
+                              loading="lazy"
+                              decoding="async"
+                              className="peel-tile-avatar"
+                            />
+                          )}
+                          <div className="peel-tile-name">{coin.name}</div>
+                          <div className="peel-tile-meta">{coin.symbol.toUpperCase()} · +Price</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="peel-grid-2">
+                    {topCoins.slice(0, 10).map((coin) => {
+                      const sp = formatSplitPrice(coin.currentPrice, coin.vsCurrency);
+                      const pos = (coin.priceChange24h ?? 0) >= 0;
+                      const payload: DragDropPayload = {
+                        kind: 'coin',
+                        id: coin.id,
+                        vsCurrency,
+                      };
+                      return (
+                        <div
+                          key={coin.id}
+                          className="peel-tile"
+                          draggable
+                          onDragStart={(e) => startDrag(e, payload)}
+                          onClick={() => onQuickAdd(payload)}
+                        >
+                          {coin.imageUrl && (
+                            <img
+                              src={proxiedImage(coin.imageUrl) ?? ''}
+                              alt=""
+                              width={42}
+                              height={42}
+                              loading="lazy"
+                              decoding="async"
+                              className="peel-tile-avatar"
+                            />
+                          )}
+                          <div className="peel-tile-name">{coin.name}</div>
                           <div className="peel-tile-meta">
-                            {pool.network.toUpperCase()} ·{' '}
-                            {pool.priceUsd !== null ? `$${pool.priceUsd.toPrecision(3)}` : '—'}
+                            {sp.whole}
+                            {sp.fraction}{' '}
+                            <span className={pos ? 'delta-pos' : 'delta-neg'}>
+                              {formatSignedPercent(coin.priceChange24h)}
+                            </span>
                           </div>
                         </div>
                       );
                     })}
                   </div>
                 )}
-              </div>
-            ) : coinSearch ? (
-              <div className="peel-grid-2">
-                {coinSearch.coins.slice(0, 10).map((coin) => {
-                  const payload: DragDropPayload = {
-                    kind: 'coin',
-                    id: coin.id,
-                    vsCurrency,
-                    withPrice: true,
-                  };
-                  return (
-                    <div
-                      key={coin.id}
-                      className="peel-tile"
-                      draggable
-                      onDragStart={(e) => startDrag(e, payload)}
-                      onClick={() => onQuickAdd(payload)}
-                    >
-                      {coin.imageUrl && (
-                        <img
-                          src={proxiedImage(coin.imageUrl) ?? ''}
-                          alt=""
-                          width={42}
-                          height={42}
-                          loading="lazy"
-                          decoding="async"
-                          className="peel-tile-avatar"
-                        />
-                      )}
-                      <div className="peel-tile-name">{coin.name}</div>
-                      <div className="peel-tile-meta">{coin.symbol.toUpperCase()} · +Price</div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="peel-grid-2">
-                {topCoins.slice(0, 10).map((coin) => {
-                  const sp = formatSplitPrice(coin.currentPrice, coin.vsCurrency);
-                  const pos = (coin.priceChange24h ?? 0) >= 0;
-                  const payload: DragDropPayload = {
-                    kind: 'coin',
-                    id: coin.id,
-                    vsCurrency,
-                  };
-                  return (
-                    <div
-                      key={coin.id}
-                      className="peel-tile"
-                      draggable
-                      onDragStart={(e) => startDrag(e, payload)}
-                      onClick={() => onQuickAdd(payload)}
-                    >
-                      {coin.imageUrl && (
-                        <img
-                          src={proxiedImage(coin.imageUrl) ?? ''}
-                          alt=""
-                          width={42}
-                          height={42}
-                          loading="lazy"
-                          decoding="async"
-                          className="peel-tile-avatar"
-                        />
-                      )}
-                      <div className="peel-tile-name">{coin.name}</div>
-                      <div className="peel-tile-meta">
-                        {sp.whole}
-                        {sp.fraction}{' '}
-                        <span className={pos ? 'delta-pos' : 'delta-neg'}>
-                          {formatSignedPercent(coin.priceChange24h)}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+              </>
             )}
           </>
         )}
@@ -1249,6 +1789,13 @@ export const StickerBox = memo(function StickerBox({
                   icon: Tag,
                   bg: '#F3E8FF',
                   payload: { kind: 'layer', layerType: 'identity' } as DragDropPayload,
+                },
+                {
+                  label: 'MCAP Goal',
+                  meta: 'Progress to $1M / $1B',
+                  icon: Target,
+                  bg: '#FEF3C7',
+                  payload: { kind: 'layer', layerType: 'mcap-milestone' } as DragDropPayload,
                 },
                 {
                   label: 'Stats Bubbles',

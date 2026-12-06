@@ -35,12 +35,23 @@ interface BotDeployModalProps {
   onClose: () => void;
 }
 
-const SAMPLE_BOT_COMMANDS = ['/meme pudgy', '/meme milady gif', '/vs pudgy bayc', '/pack mad-lads'];
+const SAMPLE_BOT_COMMANDS = [
+  '/raid pepe gif',
+  '/flip pepe wif',
+  '/mcap wif',
+  '/raidpack bonk',
+  '/meme pudgy',
+  '/vs pudgy bayc',
+];
 
 const DEFAULT_TG_COMMANDS = [
-  { command: '/meme pudgy', description: 'Auto-Mood NFT sticker (add "gif" for animated)' },
-  { command: '/vs pudgy bayc', description: 'Live Floor Battle VS sticker' },
-  { command: '/pack milady', description: 'Mint a 6-sticker Telegram pack link' },
+  { command: '/raid <ticker|CA> [gif]', description: 'Live memecoin raid sticker or GIF' },
+  { command: '/flip <coinA> <coinB>', description: 'Memecoin Flippening VS battle' },
+  { command: '/mcap <ticker|CA> [gif]', description: 'MCAP milestone progress flex' },
+  { command: '/raidpack <ticker|CA>', description: 'Mint 6-sticker memecoin TG pack' },
+  { command: '/meme <nft> [gif]', description: 'Auto-Mood NFT sticker or GIF' },
+  { command: '/vs <nftA> <nftB>', description: 'Live NFT Floor Battle VS sticker' },
+  { command: '/pack <nft>', description: 'Mint 6-sticker NFT Telegram pack' },
 ];
 
 export function BotDeployModal({
@@ -64,7 +75,7 @@ export function BotDeployModal({
   const [publishError, setPublishError] = useState<string | null>(null);
 
   // Live bot simulator state
-  const [commandInput, setCommandInput] = useState('/vs pudgy bayc');
+  const [commandInput, setCommandInput] = useState('/flip pepe wif');
   const [simulating, setSimulating] = useState(false);
   const [simResult, setSimResult] = useState<BotSimulateResponse | null>(null);
   const [simError, setSimError] = useState<string | null>(null);
@@ -205,8 +216,9 @@ export function BotDeployModal({
                         Summon Live Memes with {botHandle ?? 'SlapFace Bot'}
                       </div>
                       <div className="bot-status-sub">
-                        Drop our official bot into any Telegram chat to generate Auto-Mood stickers,
-                        Floor Battles, and instant 6-packs via slash commands.
+                        Drop our official bot into any Telegram chat to summon live memecoin raid
+                        stickers (by ticker or CA!), Flippening VS battles, MCAP goals, and instant
+                        6-packs.
                       </div>
                     </div>
                     <span className="bot-status-badge ready">LIVE BOT</span>

@@ -1,4 +1,9 @@
 import { Hono } from 'hono';
+import {
+  computeMcapMilestone,
+  getMemecoinMcap,
+  getMemecoinSourceSpec,
+} from '../../shared/sticker/index.js';
 import type { CoinGeckoClient } from '../services/coingecko.js';
 import type { ImageProxyService } from '../services/image-proxy.js';
 
@@ -140,6 +145,36 @@ export function createMarketRoutes(coingecko: CoinGeckoClient, imageProxy: Image
     const global = await coingecko.getGlobal();
     c.header('Cache-Control', 'public, max-age=60, s-maxage=90, stale-while-revalidate=180');
     return c.json({ global });
+  });
+
+  router.get('/memecoins/markets', async (c) => {
+    const order = c.req.query('order') || 'market_cap_desc';
+    const perPage = Number(c.req.query('per_page') ?? 24);
+    const page = Number(c.req.query('page') ?? 1);
+    const coins = await coingecko.getCoinsMarkets({
+      vsCurrency: 'usd',
+      category: 'meme-token',
+      order,
+      perPage: Number.isFinite(perPage) ? Math.min(50, Math.max(1, perPage)) : 24,
+      page: Number.isFinite(page) ? Math.max(1, page) : 1,
+      sparkline: true,
+    });
+    c.header('Cache-Control', 'public, max-age=45, s-maxage=60, stale-while-revalidate=180');
+    return c.json({ category: 'meme-token', count: coins.length, coins });
+  });
+
+  router.get('/memecoins/resolve', async (c) => {
+    const q = (c.req.query('q') ?? c.req.query('query') ?? '').trim();
+    const token = await coingecko.resolveMemecoinTarget(q);
+    const sourceSpec = getMemecoinSourceSpec(token);
+    const milestone = computeMcapMilestone(getMemecoinMcap(token));
+    c.header('Cache-Control', 'public, max-age=30, s-maxage=45, stale-while-revalidate=120');
+    return c.json({
+      query: q,
+      token,
+      sourceSpec,
+      milestone,
+    });
   });
 
   router.get('/onchain/search', async (c) => {

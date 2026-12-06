@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Coins, Crown, FolderHeart, Palette, Smile, Sparkles } from 'lucide-react';
 import {
+  formatCompactCurrency,
   type ExportFormat,
   type ResolvedCoinData,
   type ResolvedTrendingItem,
@@ -10,6 +11,7 @@ import { StickerCanvas } from './components/StickerCanvas';
 import { TopBar } from './components/TopBar';
 import {
   createShareLink,
+  fetchMemecoinsMarkets,
   fetchTopCoins,
   fetchTrending,
   renderStickerDownload,
@@ -38,8 +40,11 @@ export function App() {
 
   const [vsCurrency, setVsCurrency] = useState('usd');
   const [topCoins, setTopCoins] = useState<ResolvedCoinData[]>([]);
+  const [memecoins, setMemecoins] = useState<ResolvedCoinData[]>([]);
+  const [loadingMemecoins, setLoadingMemecoins] = useState(false);
   const [trendingNfts, setTrendingNfts] = useState<ResolvedTrendingItem[]>([]);
   const loadedCoinsCurrencyRef = useRef<string | null>(null);
+  const loadedMemecoinsRef = useRef(false);
   const trendingRequestedRef = useRef(false);
 
   const ensureTopCoins = useCallback((currency: string) => {
@@ -53,6 +58,19 @@ export function App() {
       });
   }, []);
 
+  const ensureMemecoins = useCallback(() => {
+    if (loadedMemecoinsRef.current) return;
+    loadedMemecoinsRef.current = true;
+    setLoadingMemecoins(true);
+    fetchMemecoinsMarkets(24)
+      .then(setMemecoins)
+      .catch(() => {
+        loadedMemecoinsRef.current = false;
+        setMemecoins([]);
+      })
+      .finally(() => setLoadingMemecoins(false));
+  }, []);
+
   const ensureTrendingNfts = useCallback(() => {
     if (trendingRequestedRef.current) return;
     trendingRequestedRef.current = true;
@@ -64,12 +82,13 @@ export function App() {
       });
   }, []);
 
-  // Defer topCoins network request until user visits the Coins tab
+  // Defer coins & memecoins requests until user visits the Coins tab
   useEffect(() => {
     if (studio.activeTab === 'coins') {
       ensureTopCoins(vsCurrency);
+      ensureMemecoins();
     }
-  }, [ensureTopCoins, studio.activeTab, vsCurrency]);
+  }, [ensureMemecoins, ensureTopCoins, studio.activeTab, vsCurrency]);
 
   const handleExport = useCallback(
     async (format: ExportFormat) => {
@@ -119,6 +138,21 @@ export function App() {
       if (nfts.length === 1) {
         return {
           url: `${origin}/nft/${encodeURIComponent(nfts[0]!.id)}`,
+          id: null,
+        };
+      }
+      const tokens = studio.spec.sources.filter((s) => s.kind === 'coin' || s.kind === 'onchain');
+      const tokenSlug = (s: (typeof tokens)[number]) =>
+        s.kind === 'coin' ? s.id : `${s.network}:${s.address}`;
+      if (tokens.length >= 2) {
+        return {
+          url: `${origin}/flip/${encodeURIComponent(tokenSlug(tokens[0]!))}/${encodeURIComponent(tokenSlug(tokens[1]!))}`,
+          id: null,
+        };
+      }
+      if (tokens.length === 1) {
+        return {
+          url: `${origin}/coin/${encodeURIComponent(tokenSlug(tokens[0]!))}`,
           id: null,
         };
       }
@@ -172,17 +206,26 @@ export function App() {
 
     const nft = studio.spec.sources.find((s) => s.kind === 'nft');
     const resolvedNft = nft ? studio.resolvedSources[nft.sourceId] : undefined;
-    const coin = studio.spec.sources.find((s) => s.kind === 'coin');
+    const coin = studio.spec.sources.find((s) => s.kind === 'coin' || s.kind === 'onchain');
     const resolvedCoin = coin ? studio.resolvedSources[coin.sourceId] : undefined;
 
     let liveNote = ' · live on @coingecko';
     if (resolvedNft?.kind === 'nft' && resolvedNft.floorPriceNative !== null) {
       liveNote = ` · ${resolvedNft.floorPriceNative.toFixed(2)} ${resolvedNft.nativeCurrencySymbol} live on @coingecko`;
-    } else if (resolvedCoin?.kind === 'coin' && resolvedCoin.currentPrice !== null) {
-      const formatted = resolvedCoin.currentPrice.toLocaleString('en-US', {
-        maximumFractionDigits: resolvedCoin.currentPrice >= 1 ? 2 : 6,
-      });
-      liveNote = ` · $${formatted} live on @coingecko`;
+    } else if (resolvedCoin?.kind === 'coin') {
+      const mcapPart = resolvedCoin.marketCap
+        ? `${formatCompactCurrency(resolvedCoin.marketCap)} MCAP`
+        : resolvedCoin.currentPrice !== null
+          ? `$${resolvedCoin.currentPrice.toLocaleString('en-US', {
+              maximumFractionDigits: resolvedCoin.currentPrice >= 1 ? 2 : 6,
+            })}`
+          : '';
+      liveNote = ` · $${resolvedCoin.symbol.toUpperCase()} ${mcapPart} live on @coingecko`;
+    } else if (resolvedCoin?.kind === 'onchain') {
+      const mcapPart = resolvedCoin.marketCapUsd
+        ? `${formatCompactCurrency(resolvedCoin.marketCapUsd)} MCAP`
+        : resolvedCoin.network.toUpperCase();
+      liveNote = ` · $${resolvedCoin.symbol.toUpperCase()} ${mcapPart} live on @coingecko`;
     }
 
     const lines = [`${studio.spec.title}${liveNote}`];
@@ -333,6 +376,8 @@ export function App() {
           onSelectTab={studio.setActiveTab}
           activeSources={studio.spec.sources}
           topCoins={topCoins}
+          memecoins={memecoins}
+          loadingMemecoins={loadingMemecoins}
           trendingNfts={trendingNfts}
           vsCurrency={vsCurrency}
           onChangeCurrency={setVsCurrency}
@@ -343,6 +388,30 @@ export function App() {
           generatingPack={studio.generatingPack}
           onAutoMoodNft={handleAutoMood}
           onFloorBattle={handleFloorBattle}
+          onGenerateMemecoinRaidPack={(query) => {
+            setMobileDrawerOpen(false);
+            void studio.generateMemecoinRaidPackForQuery(query);
+          }}
+          onMemecoinAutoMood={(query) => {
+            setMobileDrawerOpen(false);
+            void studio.runMemecoinAutoMood(query);
+          }}
+          onMemecoinFlip={(left, right) => {
+            setMobileDrawerOpen(false);
+            void studio.runMemecoinFlip(left, right);
+          }}
+          onMemecoinMilestone={(query, targetUsd) => {
+            setMobileDrawerOpen(false);
+            void studio.runMemecoinMilestone(query, targetUsd);
+          }}
+          customMascotUrl={studio.customMascotUrl}
+          useMascotInRaid={studio.useMascotInRaid}
+          onChangeUseMascotInRaid={studio.setUseMascotInRaid}
+          onSetCustomMascotUrl={studio.setCustomMascotUrl}
+          onSlapMascotToCanvas={(uri) => {
+            setMobileDrawerOpen(false);
+            studio.applyCustomMascotToCanvas(uri);
+          }}
           runningViral={studio.runningViral}
           onOpenTelegramPublish={() => {
             setMobileDrawerOpen(false);

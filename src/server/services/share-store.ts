@@ -3,7 +3,7 @@ import { BlobNotFoundError, del, get, list, put } from '@vercel/blob';
 import { stickerSpecSchema, type StickerSpec } from '../../shared/sticker/index.js';
 
 export const DEFAULT_SHARE_TTL_DAYS = 14;
-export const MAX_SHARE_JSON_BYTES = 12_000;
+export const MAX_SHARE_JSON_BYTES = 84_000;
 export const MAX_STORED_SHARES = 5_000;
 
 const BASE62_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';

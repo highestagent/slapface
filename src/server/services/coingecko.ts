@@ -148,6 +148,52 @@ function parseCgErrorCode(body: unknown): { code?: number; message?: string } {
   };
 }
 
+export const MEMECOIN_ALIASES: Record<string, string> = {
+  pepe: 'pepe',
+  wif: 'dogwifcoin',
+  dogwifhat: 'dogwifcoin',
+  bonk: 'bonk',
+  doge: 'dogecoin',
+  shib: 'shiba-inu',
+  floki: 'floki',
+  brett: 'based-brett',
+  popcat: 'popcat',
+  mog: 'mog-coin',
+  spx: 'spx6900',
+  spx6900: 'spx6900',
+  fartcoin: 'fartcoin',
+  pengu: 'pudgy-penguins',
+  trump: 'official-trump',
+  pnut: 'peanut-the-squirrel',
+  neiro: 'neiro-3',
+  turbo: 'turbo',
+  toshi: 'toshi',
+  ai16z: 'ai16z',
+  virtual: 'virtual-protocol',
+  giga: 'gigachad-2',
+  btc: 'bitcoin',
+  eth: 'ethereum',
+  sol: 'solana',
+};
+
+const EVM_CA_REGEX = /^0x[a-fA-F0-9]{40}$/;
+const SOLANA_CA_REGEX = /^[1-9A-HJ-NP-Za-km-z]{32,48}$/;
+const NETWORK_ADDRESS_REGEX =
+  /^([a-z0-9_-]{2,20}):(0x[a-fA-F0-9]{40}|[1-9A-HJ-NP-Za-km-z]{32,48})$/i;
+
+export function isContractAddress(raw: string): boolean {
+  const s = raw.trim();
+  if (EVM_CA_REGEX.test(s)) return true;
+  if (SOLANA_CA_REGEX.test(s) && /[0-9]/.test(s) && /[A-Za-z]/.test(s)) return true;
+  return false;
+}
+
+export function parseNetworkAddress(raw: string): { network: string; address: string } | null {
+  const m = NETWORK_ADDRESS_REGEX.exec(raw.trim());
+  if (!m) return null;
+  return { network: m[1]!.toLowerCase(), address: m[2]! };
+}
+
 export class CoinGeckoClient {
   private readonly apiKey: string | undefined;
   private activeMode: ActiveCoinGeckoMode;
@@ -879,12 +925,22 @@ export class CoinGeckoClient {
               fdv_usd?: string | null;
             };
           };
+          included?: Array<{
+            type?: string;
+            attributes?: {
+              price_change_percentage?: { h24?: string | null };
+              volume_usd?: { h24?: string | null };
+              base_token_price_usd?: string | null;
+            };
+          }>;
         }
 
         const raw = await this.requestJson<RawOnchainToken>(
           `/onchain/networks/${encodeURIComponent(net)}/tokens/${encodeURIComponent(addr)}`,
+          { include: 'top_pools' },
         );
         const attrs = raw.data?.attributes;
+        const topPool = raw.included?.find((item) => item.type === 'pool')?.attributes;
 
         return {
           kind: 'onchain',
@@ -893,12 +949,148 @@ export class CoinGeckoClient {
           name: attrs?.name ?? addr.slice(0, 10),
           symbol: attrs?.symbol ?? 'TOKEN',
           imageUrl: attrs?.image_url && attrs.image_url !== 'missing.png' ? attrs.image_url : null,
-          priceUsd: toNumberOrNull(attrs?.price_usd),
-          priceChange24h: null,
-          volume24hUsd: toNumberOrNull(attrs?.volume_usd?.h24),
+          priceUsd:
+            toNumberOrNull(attrs?.price_usd) ?? toNumberOrNull(topPool?.base_token_price_usd),
+          priceChange24h: toNumberOrNull(topPool?.price_change_percentage?.h24),
+          volume24hUsd:
+            toNumberOrNull(attrs?.volume_usd?.h24) ?? toNumberOrNull(topPool?.volume_usd?.h24),
           marketCapUsd: toNumberOrNull(attrs?.market_cap_usd) ?? toNumberOrNull(attrs?.fdv_usd),
         };
       },
+    );
+  }
+
+  /**
+   * Resolves any memecoin query:
+   * - Explicit `network:address` (e.g. `solana:EKpQG...` or `base:0x...`)
+   * - Raw Solana or EVM Contract Address (CA) via GeckoTerminal pool + token lookup
+   * - Ticker / alias (`$PEPE`, `wif`, `bonk`, `spx6900`, `dogecoin`, etc.) via CoinGecko
+   * - Fallback to GeckoTerminal DEX search for brand-new unlisted memecoins
+   */
+  async resolveMemecoinTarget(rawQuery: string): Promise<ResolvedCoinData | ResolvedOnchainData> {
+    const cleaned = rawQuery.trim().replace(/^\$+/, '').trim();
+    if (!cleaned) {
+      throw new CoinGeckoApiError(
+        400,
+        'MISSING_QUERY',
+        'Enter a memecoin ticker or contract address.',
+      );
+    }
+
+    const explicitNetAddr = parseNetworkAddress(cleaned);
+    if (explicitNetAddr) {
+      const token = await this.getOnchainToken(explicitNetAddr.network, explicitNetAddr.address);
+      if (token.priceChange24h === null) {
+        const pools = await this.searchOnchainPools(explicitNetAddr.address).catch(() => []);
+        const matched =
+          pools.find((p) => p.network === explicitNetAddr.network) ?? pools[0] ?? null;
+        if (matched && matched.change24h !== null) {
+          return { ...token, priceChange24h: matched.change24h };
+        }
+      }
+      return token;
+    }
+
+    if (isContractAddress(cleaned)) {
+      const pools = await this.searchOnchainPools(cleaned).catch(() => []);
+      const bestPool = pools[0];
+      if (bestPool) {
+        const targetAddr =
+          bestPool.baseTokenAddress &&
+          bestPool.baseTokenAddress.toLowerCase() === cleaned.toLowerCase()
+            ? bestPool.baseTokenAddress
+            : bestPool.baseTokenAddress || cleaned;
+        try {
+          const token = await this.getOnchainToken(bestPool.network, targetAddr);
+          return {
+            ...token,
+            priceUsd: token.priceUsd ?? bestPool.priceUsd,
+            priceChange24h: token.priceChange24h ?? bestPool.change24h,
+            volume24hUsd: token.volume24hUsd ?? bestPool.volume24hUsd,
+          };
+        } catch {
+          // If the token endpoint fails for a pool address, fall back to direct CA on pool's network
+          try {
+            const direct = await this.getOnchainToken(bestPool.network, cleaned);
+            return {
+              ...direct,
+              priceUsd: direct.priceUsd ?? bestPool.priceUsd,
+              priceChange24h: direct.priceChange24h ?? bestPool.change24h,
+              volume24hUsd: direct.volume24hUsd ?? bestPool.volume24hUsd,
+            };
+          } catch {
+            // Synthesize directly from pool summary if token endpoint is unavailable
+            const baseName = bestPool.name.split('/')[0]?.trim() || cleaned.slice(0, 10);
+            return {
+              kind: 'onchain',
+              network: bestPool.network,
+              address: targetAddr,
+              name: baseName,
+              symbol: baseName.toUpperCase().slice(0, 10),
+              imageUrl: null,
+              priceUsd: bestPool.priceUsd,
+              priceChange24h: bestPool.change24h,
+              volume24hUsd: bestPool.volume24hUsd,
+              marketCapUsd: bestPool.reserveUsd,
+            };
+          }
+        }
+      }
+
+      // Direct network fallback if search pools didn't index it yet
+      const candidateNetworks = EVM_CA_REGEX.test(cleaned)
+        ? ['base', 'eth', 'bsc', 'arbitrum']
+        : ['solana'];
+      for (const net of candidateNetworks) {
+        try {
+          return await this.getOnchainToken(net, cleaned);
+        } catch {
+          // try next network
+        }
+      }
+
+      throw new CoinGeckoApiError(
+        404,
+        'ASSET_NOT_FOUND',
+        `No active DEX pool or token found for contract ${cleaned.slice(0, 12)}…`,
+      );
+    }
+
+    const lower = cleaned.toLowerCase();
+    const aliased = MEMECOIN_ALIASES[lower] ?? lower.replace(/\s+/g, '-');
+
+    try {
+      return await this.getCoinById(aliased);
+    } catch (err) {
+      if (!(err instanceof CoinGeckoApiError && err.status === 404)) {
+        throw err;
+      }
+    }
+
+    const searchRes = await this.search(cleaned);
+    const exactSymbolMatch = searchRes.coins.find((c) => c.symbol.toLowerCase() === lower);
+    const bestCoin = exactSymbolMatch ?? searchRes.coins[0];
+    if (bestCoin) {
+      return this.getCoinById(bestCoin.id);
+    }
+
+    // Final fallback: check GeckoTerminal DEX pools for fresh unlisted tickers
+    const dexPools = await this.searchOnchainPools(cleaned).catch(() => []);
+    const topPool = dexPools[0];
+    if (topPool && topPool.baseTokenAddress) {
+      const token = await this.getOnchainToken(topPool.network, topPool.baseTokenAddress);
+      return {
+        ...token,
+        priceUsd: token.priceUsd ?? topPool.priceUsd,
+        priceChange24h: token.priceChange24h ?? topPool.change24h,
+        volume24hUsd: token.volume24hUsd ?? topPool.volume24hUsd,
+      };
+    }
+
+    throw new CoinGeckoApiError(
+      404,
+      'ASSET_NOT_FOUND',
+      `Could not find memecoin or token "${cleaned}" on CoinGecko or GeckoTerminal.`,
     );
   }
 }

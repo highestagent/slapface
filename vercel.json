@@ -34,7 +34,15 @@
       "destination": "/api/index"
     },
     {
-      "source": "/((?!api/|assets/|fonts/|m/|nft/|vs/|og-card\\.png|favicon\\.ico|favicon\\.svg|favicon-32x32\\.png|apple-touch-icon\\.png).*)",
+      "source": "/coin/:query",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/flip/:left/:right",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/((?!api/|assets/|fonts/|m/|nft/|vs/|coin/|flip/|og-card\\.png|favicon\\.ico|favicon\\.svg|favicon-32x32\\.png|apple-touch-icon\\.png).*)",
       "destination": "/index.html"
     }
   ],

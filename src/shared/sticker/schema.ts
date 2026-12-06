@@ -109,6 +109,12 @@ export const assetImageLayerSchema = z.object({
   variant: z.enum(['logo', 'banner']).default('logo'),
   mask: z.enum(['circle', 'squircle', 'rounded', 'ring']).default('circle'),
   size: z.number().min(32).max(200).default(96),
+  /** Optional client-compressed PNG/JPEG data URI for custom uploaded community mascots. */
+  customImageUrl: z
+    .string()
+    .regex(/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/)
+    .max(68_000)
+    .optional(),
 });
 
 export const identityLayerSchema = z.object({
@@ -124,7 +130,7 @@ export const priceLayerSchema = z.object({
   ...baseLayerFields,
   type: z.literal('price'),
   sourceId: z.string().min(1),
-  currencyMode: z.enum(['usd', 'native']).default('usd'),
+  currencyMode: z.enum(['usd', 'native', 'mcap']).default('usd'),
   splitDecimals: z.boolean().default(true),
   size: z.enum(['sm', 'md', 'lg']).default('lg'),
   label: z.string().max(24).optional(),
@@ -197,6 +203,14 @@ export const doodleLayerSchema = z.object({
     .optional(),
 });
 
+export const mcapMilestoneLayerSchema = z.object({
+  ...baseLayerFields,
+  type: z.literal('mcap-milestone'),
+  sourceId: z.string().min(1),
+  customTargetUsd: z.number().positive().max(10_000_000_000_000).optional(),
+  style: z.enum(['bar', 'badge']).default('bar'),
+});
+
 export const stickerLayerSchema = z.discriminatedUnion('type', [
   assetImageLayerSchema,
   identityLayerSchema,
@@ -208,6 +222,7 @@ export const stickerLayerSchema = z.discriminatedUnion('type', [
   captionLayerSchema,
   stampLayerSchema,
   doodleLayerSchema,
+  mcapMilestoneLayerSchema,
 ]);
 
 export const shellConfigSchema = z.object({

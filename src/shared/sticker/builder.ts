@@ -122,6 +122,7 @@ export class StickerBuilder {
       variant?: 'logo' | 'banner';
       mask?: 'circle' | 'squircle' | 'rounded' | 'ring';
       size?: number;
+      customImageUrl?: string;
       id?: string;
     },
   ): this {
@@ -133,6 +134,7 @@ export class StickerBuilder {
       variant: options.variant ?? 'logo',
       mask: options.mask ?? 'circle',
       size: options.size ?? 96,
+      customImageUrl: options.customImageUrl,
       x: options.x,
       y: options.y,
       scale: options.scale,
@@ -169,7 +171,7 @@ export class StickerBuilder {
   addPrice(
     options: FreeformPlacement & {
       sourceId: string;
-      currencyMode?: 'usd' | 'native';
+      currencyMode?: 'usd' | 'native' | 'mcap';
       splitDecimals?: boolean;
       size?: 'sm' | 'md' | 'lg';
       label?: string;
@@ -256,6 +258,29 @@ export class StickerBuilder {
       visible: true,
       sourceId: options.sourceId,
       metrics: options.metrics,
+      x: options.x,
+      y: options.y,
+      scale: options.scale,
+      rotation: options.rotation ?? 0,
+    });
+    return this;
+  }
+
+  addMcapMilestone(
+    options: FreeformPlacement & {
+      sourceId: string;
+      customTargetUsd?: number;
+      style?: 'bar' | 'badge';
+      id?: string;
+    },
+  ): this {
+    this.layers.push({
+      id: options.id ?? this.nextId('mcap'),
+      type: 'mcap-milestone',
+      visible: true,
+      sourceId: options.sourceId,
+      customTargetUsd: options.customTargetUsd,
+      style: options.style ?? 'bar',
       x: options.x,
       y: options.y,
       scale: options.scale,

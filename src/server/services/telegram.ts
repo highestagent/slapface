@@ -29,6 +29,10 @@ export type ParsedBotCommand =
   | { kind: 'meme'; query: string; animated: boolean }
   | { kind: 'vs'; leftQuery: string; rightQuery: string }
   | { kind: 'pack'; query: string }
+  | { kind: 'raid'; query: string; animated: boolean }
+  | { kind: 'flip'; leftQuery: string; rightQuery: string; animated: boolean }
+  | { kind: 'mcap'; query: string; animated: boolean }
+  | { kind: 'raidpack'; query: string }
   | { kind: 'help' };
 
 export function parseTelegramCommand(rawText: string): ParsedBotCommand | null {
@@ -70,6 +74,54 @@ export function parseTelegramCommand(rawText: string): ParsedBotCommand | null {
     return {
       kind: 'pack',
       query: args.join(' ').trim() || 'pudgy-penguins',
+    };
+  }
+
+  if (head === '/raid' || head === '/coin') {
+    const animated = args.some((a) => a.toLowerCase() === 'gif' || a.toLowerCase() === '--gif');
+    const cleaned = args.filter((a) => a.toLowerCase() !== 'gif' && a.toLowerCase() !== '--gif');
+    return {
+      kind: 'raid',
+      query: cleaned.join(' ').trim() || 'pepe',
+      animated,
+    };
+  }
+
+  if (head === '/flip' || head === '/flippening') {
+    const animated = args.some((a) => a.toLowerCase() === 'gif' || a.toLowerCase() === '--gif');
+    const cleaned = args.filter((a) => a.toLowerCase() !== 'gif' && a.toLowerCase() !== '--gif');
+    const joined = cleaned.join(' ').trim();
+    if (joined.toLowerCase().includes(' vs ')) {
+      const [left, right] = joined.split(/\s+vs\s+/i);
+      return {
+        kind: 'flip',
+        leftQuery: left?.trim() || 'pepe',
+        rightQuery: right?.trim() || 'dogwifcoin',
+        animated,
+      };
+    }
+    return {
+      kind: 'flip',
+      leftQuery: cleaned[0]?.trim() || 'pepe',
+      rightQuery: cleaned[1]?.trim() || 'dogwifcoin',
+      animated,
+    };
+  }
+
+  if (head === '/mcap' || head === '/milestone') {
+    const animated = args.some((a) => a.toLowerCase() === 'gif' || a.toLowerCase() === '--gif');
+    const cleaned = args.filter((a) => a.toLowerCase() !== 'gif' && a.toLowerCase() !== '--gif');
+    return {
+      kind: 'mcap',
+      query: cleaned.join(' ').trim() || 'pepe',
+      animated,
+    };
+  }
+
+  if (head === '/raidpack' || head === '/coinpack') {
+    return {
+      kind: 'raidpack',
+      query: args.join(' ').trim() || 'pepe',
     };
   }
 

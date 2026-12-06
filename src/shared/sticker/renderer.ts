@@ -8,6 +8,7 @@ import {
   formatSplitPrice,
   truncateText,
 } from './format.js';
+import { computeMcapMilestone, type McapMilestoneInfo } from './memecoin.js';
 import { STAMP_TONES, STICKER_PALETTES, type StickerPalette } from './palettes.js';
 import type {
   ResolvedSourceData,
@@ -407,11 +408,43 @@ function getSourceIdentity(source: ResolvedSourceData | undefined): {
   }
 }
 
+function getSourceMarketCap(source: ResolvedSourceData | undefined): number | null {
+  if (!source) return null;
+  switch (source.kind) {
+    case 'coin':
+      return source.marketCap;
+    case 'onchain':
+      return source.marketCapUsd;
+    case 'nft':
+      return source.marketCapUsd;
+    case 'global':
+      return source.totalMarketCapUsd;
+    case 'trending':
+      return null;
+  }
+}
+
 function getSourcePrice(
   source: ResolvedSourceData | undefined,
-  currencyMode: 'usd' | 'native',
-): { value: number | null; currency: string; isNativeCrypto: boolean; defaultLabel?: string } {
+  currencyMode: 'usd' | 'native' | 'mcap',
+): {
+  value: number | null;
+  currency: string;
+  isNativeCrypto: boolean;
+  compactText?: string;
+  defaultLabel?: string;
+} {
   if (!source) return { value: null, currency: 'usd', isNativeCrypto: false };
+  if (currencyMode === 'mcap') {
+    const mcap = getSourceMarketCap(source);
+    return {
+      value: mcap,
+      currency: 'usd',
+      isNativeCrypto: false,
+      compactText: mcap !== null ? formatCompactCurrency(mcap, 'usd') : '—',
+      defaultLabel: 'MCAP',
+    };
+  }
   switch (source.kind) {
     case 'coin':
       return {
@@ -709,6 +742,42 @@ function renderStampBadge(
   </g>`;
 }
 
+function renderMcapMilestoneSvg(
+  w: number,
+  h: number,
+  milestone: McapMilestoneInfo,
+  style: 'bar' | 'badge',
+  palette: StickerPalette,
+): string {
+  const halfW = w / 2;
+  const halfH = h / 2;
+  const fillCol = milestone.reached || milestone.progressPct >= 75 ? '#22C55E' : '#FFD43B';
+
+  if (style === 'badge') {
+    const label = milestone.reached
+      ? `${milestone.targetLabel} SMASHED!`
+      : `${milestone.currentLabel} → ${milestone.targetLabel}`;
+    return `<rect x="${-halfW}" y="${-halfH}" width="${w}" height="${h}" rx="${h / 2}" fill="${fillCol}" stroke="${INK_STROKE}" stroke-width="3.2" />
+      <text x="0" y="6" text-anchor="middle" font-family="${FONT_BUBBLY}" font-weight="700" font-size="18" fill="${INK_STROKE}">${escapeXml(label)}</text>`;
+  }
+
+  const barX = -halfW + 14;
+  const barY = 6;
+  const barW = w - 28;
+  const barH = 18;
+  const fillW = Math.max(18, Math.round((barW * milestone.progressPct) / 100));
+  const rightText = milestone.reached
+    ? `${milestone.targetLabel} HIT!`
+    : `GOAL ${milestone.targetLabel}`;
+
+  return `<rect x="${-halfW}" y="${-halfH}" width="${w}" height="${h}" rx="20" fill="${palette.surface}" stroke="${INK_STROKE}" stroke-width="3.4" />
+    <text x="${barX}" y="-9" font-family="${FONT_MONO}" font-weight="700" font-size="14" fill="${palette.inkPrimary}">${escapeXml(milestone.currentLabel)} MCAP</text>
+    <text x="${halfW - 14}" y="-9" text-anchor="end" font-family="${FONT_BUBBLY}" font-weight="700" font-size="13.5" fill="${palette.accent}">${escapeXml(rightText)}</text>
+    <rect x="${barX}" y="${barY}" width="${barW}" height="${barH}" rx="9" fill="${palette.surfaceElevated}" stroke="${INK_STROKE}" stroke-width="2.4" />
+    <rect x="${barX + 1.5}" y="${barY + 1.5}" width="${Math.max(14, fillW - 3)}" height="${barH - 3}" rx="7.5" fill="${fillCol}" />
+    <text x="${barX + barW - 8}" y="${barY + 13}" text-anchor="end" font-family="${FONT_MONO}" font-weight="700" font-size="10.5" fill="${INK_STROKE}">${milestone.progressPct}%</text>`;
+}
+
 /**
  * Computes the canonical 512x512 bounding box for any layer in freeform mode,
  * enabling interactive drag, resize, and rotate overlays in the Studio.
@@ -738,8 +807,16 @@ export function getFreeformLayerBox(
     }
     case 'price': {
       const priceData = getSourcePrice(resolvedSources[layer.sourceId], layer.currencyMode);
-      const split = formatSplitPrice(priceData.value, priceData.currency, priceData.isNativeCrypto);
-      const fullStr = `${split.whole}${split.fraction}${split.suffix}`;
+      const fullStr =
+        priceData.compactText ??
+        (() => {
+          const split = formatSplitPrice(
+            priceData.value,
+            priceData.currency,
+            priceData.isNativeCrypto,
+          );
+          return `${split.whole}${split.fraction}${split.suffix}`;
+        })();
       const fs = layer.size === 'lg' ? 34 : layer.size === 'md' ? 26 : 20;
       width = Math.min(340, Math.max(128, fullStr.length * (fs * 0.62) + 46));
       height =
@@ -779,6 +856,10 @@ export function getFreeformLayerBox(
       width = layer.size;
       height = layer.size;
       break;
+    case 'mcap-milestone':
+      width = layer.style === 'badge' ? 248 : 288;
+      height = layer.style === 'badge' ? 44 : 68;
+      break;
   }
 
   return { id: layer.id, x, y, width, height, scale, rotation };
@@ -804,7 +885,7 @@ function renderFreeformLayer(
     case 'asset-image': {
       const src = resolvedSources[layer.sourceId];
       const meta = getSourceImage(src, layer.variant);
-      const href = resolveImageHref(meta.url, proxyPrefix);
+      const href = layer.customImageUrl ?? resolveImageHref(meta.url, proxyPrefix);
       const clipId = `ff-clip-${clipCounterRef.n++}`;
 
       if (layer.variant === 'banner') {
@@ -850,14 +931,23 @@ function renderFreeformLayer(
 
     case 'price': {
       const priceData = getSourcePrice(resolvedSources[layer.sourceId], layer.currencyMode);
-      const split = formatSplitPrice(priceData.value, priceData.currency, priceData.isNativeCrypto);
       const labelText = layer.label ?? priceData.defaultLabel;
       const fs = layer.size === 'lg' ? 34 : layer.size === 'md' ? 26 : 20;
       const textY = labelText ? fs * 0.42 + 4 : fs * 0.35;
+      const valueMarkup = priceData.compactText
+        ? escapeXml(priceData.compactText)
+        : (() => {
+            const split = formatSplitPrice(
+              priceData.value,
+              priceData.currency,
+              priceData.isNativeCrypto,
+            );
+            return `${escapeXml(split.whole)}<tspan fill="${layer.splitDecimals ? palette.inkMuted : palette.inkPrimary}" font-size="${Math.round(fs * (layer.splitDecimals ? 0.72 : 1))}">${escapeXml(split.fraction)}</tspan>${split.suffix ? `<tspan fill="${palette.inkSecondary}" font-size="${Math.round(fs * 0.56)}">${escapeXml(split.suffix)}</tspan>` : ''}`;
+          })();
 
       inner = `<rect x="${-halfW}" y="${-halfH}" width="${w}" height="${h}" rx="${Math.min(26, h / 2)}" fill="${palette.surface}" stroke="${INK_STROKE}" stroke-width="3.4" />
         ${labelText ? `<text x="0" y="${-halfH + 17}" text-anchor="middle" font-family="${FONT_BUBBLY}" font-weight="700" font-size="11" letter-spacing="0.08em" fill="${palette.accent}">${escapeXml(labelText.toUpperCase())}</text>` : ''}
-        <text x="0" y="${textY}" text-anchor="middle" font-family="${FONT_MONO}" font-weight="700" font-size="${fs}" letter-spacing="-0.03em" fill="${palette.inkPrimary}">${escapeXml(split.whole)}<tspan fill="${layer.splitDecimals ? palette.inkMuted : palette.inkPrimary}" font-size="${Math.round(fs * (layer.splitDecimals ? 0.72 : 1))}">${escapeXml(split.fraction)}</tspan>${split.suffix ? `<tspan fill="${palette.inkSecondary}" font-size="${Math.round(fs * 0.56)}">${escapeXml(split.suffix)}</tspan>` : ''}</text>`;
+        <text x="0" y="${textY}" text-anchor="middle" font-family="${FONT_MONO}" font-weight="700" font-size="${fs}" letter-spacing="-0.03em" fill="${palette.inkPrimary}">${valueMarkup}</text>`;
       break;
     }
 
@@ -1001,6 +1091,13 @@ function renderFreeformLayer(
       inner = `<g transform="scale(${unitScale.toFixed(3)})">${renderDoodleInnerSvg(layer.kind, layer.color)}</g>`;
       break;
     }
+
+    case 'mcap-milestone': {
+      const mcap = getSourceMarketCap(resolvedSources[layer.sourceId]);
+      const milestone = computeMcapMilestone(mcap, layer.customTargetUsd);
+      inner = renderMcapMilestoneSvg(w, h, milestone, layer.style, palette);
+      break;
+    }
   }
 
   return `<g data-layer-id="${escapeXml(layer.id)}" transform="translate(${box.x.toFixed(1)} ${box.y.toFixed(1)}) rotate(${box.rotation.toFixed(1)}) scale(${box.scale.toFixed(3)})">${inner}</g>`;
@@ -1112,6 +1209,8 @@ function measureBlockHeight(block: FlowBlock): number {
           return 36;
         case 'doodle':
           return l.size;
+        case 'mcap-milestone':
+          return l.style === 'badge' ? 44 : 68;
       }
     }
   }
@@ -1336,7 +1435,7 @@ export function renderStickerSvg(
       const idSource = resolvedSources[block.identity.sourceId];
       const imgMeta = getSourceImage(imgSource, block.image.variant);
       const idMeta = getSourceIdentity(idSource);
-      const href = resolveImageHref(imgMeta.url, proxyPrefix);
+      const href = block.image.customImageUrl ?? resolveImageHref(imgMeta.url, proxyPrefix);
 
       const avatarClipId = `avatar-clip-${clipCounter++}`;
       const avatar = renderAssetAvatar(
@@ -1395,7 +1494,7 @@ export function renderStickerSvg(
       for (const imgLayer of block.images) {
         const src = resolvedSources[imgLayer.sourceId];
         const meta = getSourceImage(src, imgLayer.variant);
-        const href = resolveImageHref(meta.url, proxyPrefix);
+        const href = imgLayer.customImageUrl ?? resolveImageHref(meta.url, proxyPrefix);
         const avatarClipId = `avatar-clip-${clipCounter++}`;
         const avatarY = cursorY + (blockH - imgLayer.size) / 2;
 
@@ -1453,10 +1552,13 @@ export function renderStickerSvg(
       const pillW = Math.max(78, deltaStr.length * 7.8 + 18);
       const pillX = geom.innerW - pillW;
       const priceY = cursorY + labelOffset + fontSize * 0.88;
+      const priceValueMarkup = priceData.compactText
+        ? escapeXml(priceData.compactText)
+        : `${escapeXml(split.whole)}<tspan fill="${block.price.splitDecimals ? palette.inkMuted : palette.inkPrimary}" font-size="${Math.round(fontSize * (block.price.splitDecimals ? 0.72 : 1))}">${escapeXml(split.fraction)}</tspan>${split.suffix ? `<tspan fill="${palette.inkSecondary}" font-size="${Math.round(fontSize * 0.52)}">${escapeXml(split.suffix)}</tspan>` : ''}`;
 
       contentParts.push(`<g>
         ${labelText ? `<text x="0" y="${cursorY + 11}" font-family="${FONT_MONO}" font-weight="700" font-size="10.5" letter-spacing="0.09em" fill="${palette.inkMuted}">${escapeXml(labelText.toUpperCase())}</text>` : ''}
-        <text x="0" y="${priceY}" font-family="${FONT_MONO}" font-weight="700" font-size="${fontSize}" letter-spacing="-0.03em" fill="${palette.inkPrimary}">${escapeXml(split.whole)}<tspan fill="${block.price.splitDecimals ? palette.inkMuted : palette.inkPrimary}" font-size="${Math.round(fontSize * (block.price.splitDecimals ? 0.72 : 1))}">${escapeXml(split.fraction)}</tspan>${split.suffix ? `<tspan fill="${palette.inkSecondary}" font-size="${Math.round(fontSize * 0.52)}">${escapeXml(split.suffix)}</tspan>` : ''}</text>
+        <text x="0" y="${priceY}" font-family="${FONT_MONO}" font-weight="700" font-size="${fontSize}" letter-spacing="-0.03em" fill="${palette.inkPrimary}">${priceValueMarkup}</text>
         <rect x="${pillX}" y="${priceY - 24}" width="${pillW}" height="28" rx="14" fill="${deltaBg}" />
         <text x="${pillX + pillW / 2}" y="${priceY - 6}" text-anchor="middle" font-family="${FONT_MONO}" font-weight="700" font-size="12" fill="${deltaColor}">${escapeXml(deltaStr)}</text>
       </g>`);
@@ -1468,7 +1570,7 @@ export function renderStickerSvg(
         case 'asset-image': {
           const src = resolvedSources[layer.sourceId];
           const meta = getSourceImage(src, layer.variant);
-          const href = resolveImageHref(meta.url, proxyPrefix);
+          const href = layer.customImageUrl ?? resolveImageHref(meta.url, proxyPrefix);
           const avatarClipId = `avatar-clip-${clipCounter++}`;
 
           if (layer.variant === 'banner') {
@@ -1532,10 +1634,13 @@ export function renderStickerSvg(
           const anchor = geom.centerAlign ? 'middle' : 'start';
           const textX = geom.centerAlign ? centerX : 0;
           const priceY = cursorY + labelOffset + fontSize * 0.88;
+          const priceValueMarkup = priceData.compactText
+            ? escapeXml(priceData.compactText)
+            : `${escapeXml(split.whole)}<tspan fill="${layer.splitDecimals ? palette.inkMuted : palette.inkPrimary}" font-size="${Math.round(fontSize * (layer.splitDecimals ? 0.72 : 1))}">${escapeXml(split.fraction)}</tspan>${split.suffix ? `<tspan fill="${palette.inkSecondary}" font-size="${Math.round(fontSize * 0.52)}">${escapeXml(split.suffix)}</tspan>` : ''}`;
 
           contentParts.push(`<g>
             ${labelText ? `<text x="${textX}" y="${cursorY + 11}" text-anchor="${anchor}" font-family="${FONT_MONO}" font-weight="700" font-size="10.5" letter-spacing="0.09em" fill="${palette.inkMuted}">${escapeXml(labelText.toUpperCase())}</text>` : ''}
-            <text x="${textX}" y="${priceY}" text-anchor="${anchor}" font-family="${FONT_MONO}" font-weight="700" font-size="${fontSize}" letter-spacing="-0.03em" fill="${palette.inkPrimary}">${escapeXml(split.whole)}<tspan fill="${layer.splitDecimals ? palette.inkMuted : palette.inkPrimary}" font-size="${Math.round(fontSize * (layer.splitDecimals ? 0.72 : 1))}">${escapeXml(split.fraction)}</tspan>${split.suffix ? `<tspan fill="${palette.inkSecondary}" font-size="${Math.round(fontSize * 0.52)}">${escapeXml(split.suffix)}</tspan>` : ''}</text>
+            <text x="${textX}" y="${priceY}" text-anchor="${anchor}" font-family="${FONT_MONO}" font-weight="700" font-size="${fontSize}" letter-spacing="-0.03em" fill="${palette.inkPrimary}">${priceValueMarkup}</text>
           </g>`);
           break;
         }
@@ -1728,6 +1833,17 @@ export function renderStickerSvg(
           const cy = cursorY + layer.size / 2;
           contentParts.push(
             `<g transform="translate(${cx} ${cy}) rotate(${layer.rotation}) scale(${unitScale.toFixed(3)})">${renderDoodleInnerSvg(layer.kind, layer.color)}</g>`,
+          );
+          break;
+        }
+
+        case 'mcap-milestone': {
+          const mcap = getSourceMarketCap(resolvedSources[layer.sourceId]);
+          const milestone = computeMcapMilestone(mcap, layer.customTargetUsd);
+          const mw = Math.min(geom.innerW, layer.style === 'badge' ? 248 : 288);
+          const mh = layer.style === 'badge' ? 44 : 68;
+          contentParts.push(
+            `<g transform="translate(${centerX} ${cursorY + mh / 2})">${renderMcapMilestoneSvg(mw, mh, milestone, layer.style, palette)}</g>`,
           );
           break;
         }

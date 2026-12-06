@@ -17,6 +17,7 @@ import {
   Sparkles,
   Trash2,
   Undo2,
+  Upload,
   X,
 } from 'lucide-react';
 import {
@@ -40,6 +41,7 @@ import {
   type StickerSpec,
 } from '../../shared/sticker';
 import { IMAGE_PROXY_PREFIX } from '../lib/api';
+import { compressMascotFile } from '../lib/mascotUpload';
 import type { DeskMat, DragDropPayload, SparkleBurst } from '../state/useStudioStore';
 import { DRAG_MIME } from './StickerBox';
 
@@ -128,11 +130,21 @@ const LAYER_TITLES: Record<StickerLayer['type'], string> = {
   delta: 'Mood Delta',
   sparkline: '7d Squiggle',
   stats: 'Stats Bubbles',
+  'mcap-milestone': 'MCAP Goal Bar',
   'trending-strip': 'Trending Sheet',
   caption: 'Bubbly Text',
   stamp: 'Pop Stamp',
   doodle: 'Cute Charm',
 };
+
+const MCAP_GOAL_PRESETS: Array<{ label: string; usd: number | undefined }> = [
+  { label: 'Auto', usd: undefined },
+  { label: '$1M', usd: 1_000_000 },
+  { label: '$10M', usd: 10_000_000 },
+  { label: '$100M', usd: 100_000_000 },
+  { label: '$1B', usd: 1_000_000_000 },
+  { label: '$10B', usd: 10_000_000_000 },
+];
 
 type GestureState =
   | {
@@ -1190,6 +1202,47 @@ export function StickerCanvas({
               <>
                 <div className="field-group">
                   <div className="field-label">
+                    <span>Custom Mascot Art</span>
+                    {selectedLayer.customImageUrl && <span className="field-value">ACTIVE</span>}
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <label
+                      className="toy-btn toy-btn-sunny toy-btn-sm"
+                      style={{ flex: 1, cursor: 'pointer', justifyContent: 'center' }}
+                    >
+                      <Upload size={13} aria-hidden="true" />
+                      <span>{selectedLayer.customImageUrl ? 'Swap Mascot' : 'Upload Mascot'}</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        style={{ display: 'none' }}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!file) return;
+                          void compressMascotFile(file)
+                            .then((res) =>
+                              onUpdateLayer(selectedLayer.id, { customImageUrl: res.dataUri }),
+                            )
+                            .catch(() => undefined);
+                        }}
+                      />
+                    </label>
+                    {selectedLayer.customImageUrl && (
+                      <button
+                        type="button"
+                        className="toy-btn toy-btn-sm"
+                        onClick={() =>
+                          onUpdateLayer(selectedLayer.id, { customImageUrl: undefined })
+                        }
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="field-group">
+                  <div className="field-label">
                     <span>Sticker Mask</span>
                   </div>
                   <div className="segmented">
@@ -1228,17 +1281,17 @@ export function StickerCanvas({
               <>
                 <div className="field-group">
                   <div className="field-label">
-                    <span>Currency</span>
+                    <span>Display Mode</span>
                   </div>
                   <div className="segmented">
-                    {(['usd', 'native'] as const).map((mode) => (
+                    {(['usd', 'mcap', 'native'] as const).map((mode) => (
                       <button
                         key={mode}
                         type="button"
                         className={`seg-btn ${selectedLayer.currencyMode === mode ? 'active' : ''}`}
                         onClick={() => onUpdateLayer(selectedLayer.id, { currencyMode: mode })}
                       >
-                        {mode === 'usd' ? 'Quote / USD' : 'Native (NFT)'}
+                        {mode === 'usd' ? 'Price' : mode === 'mcap' ? 'MCAP' : 'Native'}
                       </button>
                     ))}
                   </div>
@@ -1378,6 +1431,50 @@ export function StickerCanvas({
                   })}
                 </div>
               </div>
+            )}
+
+            {selectedLayer.type === 'mcap-milestone' && (
+              <>
+                <div className="field-group">
+                  <div className="field-label">
+                    <span>Bar Style</span>
+                  </div>
+                  <div className="segmented">
+                    {(['bar', 'badge'] as const).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        className={`seg-btn ${selectedLayer.style === st ? 'active' : ''}`}
+                        onClick={() => onUpdateLayer(selectedLayer.id, { style: st })}
+                      >
+                        {st === 'bar' ? 'Progress Bar' : 'Compact Pill'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="field-group">
+                  <div className="field-label">
+                    <span>MCAP Target Goal</span>
+                  </div>
+                  <div className="chip-grid">
+                    {MCAP_GOAL_PRESETS.map((preset) => {
+                      const active = selectedLayer.customTargetUsd === preset.usd;
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          className={`metric-chip ${active ? 'active' : ''}`}
+                          onClick={() =>
+                            onUpdateLayer(selectedLayer.id, { customTargetUsd: preset.usd })
+                          }
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
             )}
 
             {selectedLayer.type === 'caption' && (

@@ -2050,6 +2050,206 @@
   }
 }
 
+/* ==========================================================================
+   Memecoin CA Raid Kit, Flippening & Custom Mascot Cards
+   ========================================================================== */
+
+.ca-raid-hero,
+.mascot-card {
+  background: #fffdf7;
+  border: var(--border-toy);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-toy-sm);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ca-raid-hero-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-bubbly);
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.ca-raid-input-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.ca-raid-input-row .play-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.ca-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ca-resolved-card {
+  background: #fff5cc;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  padding: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ca-resolved-top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.ca-resolved-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ca-resolved-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-bubbly);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.ca-chain-pill {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1.5px solid var(--ink);
+  color: var(--ink);
+}
+
+.ca-resolved-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #4b4658;
+}
+
+.ca-action-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.ca-action-grid .toy-btn {
+  height: 32px;
+  font-size: 11.5px;
+  justify-content: center;
+}
+
+.memecoin-tile {
+  gap: 4px;
+  padding: 8px 6px;
+}
+
+.memecoin-tile-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 2px;
+  justify-content: center;
+  width: 100%;
+}
+
+.mascot-dropzone {
+  border: 2.5px dashed var(--ink);
+  border-radius: 16px;
+  background: #fef9c3;
+  padding: 18px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  cursor: pointer;
+  color: var(--ink);
+  transition:
+    transform 0.12s ease,
+    background 0.12s ease;
+}
+
+.mascot-dropzone:hover {
+  background: #fde047;
+  transform: translateY(-1px);
+}
+
+.mascot-dropzone strong {
+  font-family: var(--font-bubbly);
+  font-size: 13.5px;
+}
+
+.mascot-dropzone span {
+  font-size: 11px;
+  color: #4b4658;
+}
+
+.mascot-preview-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #f0fdf4;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  padding: 9px;
+}
+
+.mascot-preview-img {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2.5px solid var(--ink);
+  background: #ffffff;
+  flex-shrink: 0;
+}
+
+.mascot-preview-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mascot-preview-meta strong {
+  font-family: var(--font-bubbly);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.mascot-preview-meta span {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #4b4658;
+}
+
+.mascot-bind-box {
+  border-top: 1.5px dashed rgba(35, 32, 42, 0.22);
+  padding-top: 8px;
+}
+
 /* Extra-narrow phones (<= 345px, down to 320px) */
 @media (max-width: 345px) {
   .sticker-brand-text {

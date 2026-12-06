@@ -3,6 +3,11 @@ import type {
   DataSourceSpec,
   ExportFormat,
   FloorBattleResult,
+  McapMilestoneInfo,
+  MemecoinAutoMoodResult,
+  MemecoinFlipBattleResult,
+  MemecoinMilestoneResult,
+  MemecoinTarget,
   ResolvedCoinData,
   ResolvedNftData,
   ResolvedSourceMap,
@@ -128,6 +133,69 @@ export async function fetchOnchainPools(query: string): Promise<OnchainPoolItem[
   return data.pools;
 }
 
+export async function fetchMemecoinsMarkets(perPage = 24): Promise<ResolvedCoinData[]> {
+  const data = await fetchJson<{ coins: ResolvedCoinData[] }>(
+    `/api/v1/memecoins/markets?per_page=${perPage}`,
+  );
+  return data.coins;
+}
+
+export interface MemecoinResolveResponse {
+  query: string;
+  token: MemecoinTarget;
+  sourceSpec: DataSourceSpec;
+  milestone: McapMilestoneInfo;
+}
+
+export function resolveMemecoin(query: string): Promise<MemecoinResolveResponse> {
+  return fetchJson<MemecoinResolveResponse>(
+    `/api/v1/memecoins/resolve?q=${encodeURIComponent(query)}`,
+  );
+}
+
+export interface MemecoinRaidPackResponse {
+  token: MemecoinTarget;
+  sourceSpec: DataSourceSpec;
+  count: number;
+  stickers: StickerSpec[];
+}
+
+export function fetchMemecoinRaidPack(
+  query: string,
+  customImageUrl?: string,
+): Promise<MemecoinRaidPackResponse> {
+  if (customImageUrl) {
+    return fetchJson<MemecoinRaidPackResponse>('/api/v1/stickers/raid-pack', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, customImageUrl }),
+    });
+  }
+  return fetchJson<MemecoinRaidPackResponse>(
+    `/api/v1/stickers/raid-pack/${encodeURIComponent(query)}`,
+  );
+}
+
+export function fetchMemecoinAutoMood(query: string): Promise<MemecoinAutoMoodResult> {
+  return fetchJson<MemecoinAutoMoodResult>(`/api/v1/stickers/raid/${encodeURIComponent(query)}`);
+}
+
+export function fetchMemecoinFlip(left: string, right: string): Promise<MemecoinFlipBattleResult> {
+  return fetchJson<MemecoinFlipBattleResult>(
+    `/api/v1/stickers/flip?a=${encodeURIComponent(left)}&b=${encodeURIComponent(right)}`,
+  );
+}
+
+export function fetchMemecoinMilestone(
+  query: string,
+  targetUsd?: number,
+): Promise<MemecoinMilestoneResult> {
+  const qs = targetUsd ? `?target=${encodeURIComponent(String(targetUsd))}` : '';
+  return fetchJson<MemecoinMilestoneResult>(
+    `/api/v1/stickers/mcap/${encodeURIComponent(query)}${qs}`,
+  );
+}
+
 export interface BotStatusResponse {
   publicBaseUrl: string;
   telegram: {
@@ -150,7 +218,7 @@ export interface BotStatusResponse {
 
 export interface BotSimulateResponse {
   ok: boolean;
-  kind: 'help' | 'meme' | 'vs' | 'pack';
+  kind: 'help' | 'meme' | 'vs' | 'pack' | 'raid' | 'flip' | 'mcap' | 'raidpack';
   title: string;
   summary: string;
   imageUrl?: string;

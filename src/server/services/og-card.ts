@@ -4,6 +4,7 @@ import { Resvg } from '@resvg/resvg-js';
 import sharp from 'sharp';
 import {
   escapeXml,
+  formatCompactCurrency,
   formatSignedPercent,
   truncateText,
   type ResolvedSourceMap,
@@ -48,14 +49,34 @@ function extractSubtitle(spec: StickerSpec, resolved: ResolvedSourceMap): string
       return `${truncateText(nft.name, 22)} · ${floor} (${delta} 24h)`;
     }
   }
-  const coinSrc = spec.sources.find((s) => s.kind === 'coin');
-  if (coinSrc) {
-    const coin = resolved[coinSrc.sourceId];
-    if (coin?.kind === 'coin' && coin.currentPrice !== null) {
-      return `${coin.name} (${coin.symbol}) · $${coin.currentPrice.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+  const tokenSources = spec.sources.filter((s) => s.kind === 'coin' || s.kind === 'onchain');
+  if (tokenSources.length >= 2) {
+    const a = resolved[tokenSources[0]!.sourceId];
+    const b = resolved[tokenSources[1]!.sourceId];
+    const symA = a?.kind === 'coin' || a?.kind === 'onchain' ? `$${a.symbol.toUpperCase()}` : null;
+    const symB = b?.kind === 'coin' || b?.kind === 'onchain' ? `$${b.symbol.toUpperCase()}` : null;
+    if (symA && symB) {
+      return `${symA} vs ${symB} · Memecoin Flippening Battle`;
     }
   }
-  return 'Interactive CoinGecko NFT & Crypto Meme Studio';
+  if (tokenSources.length === 1) {
+    const tok = resolved[tokenSources[0]!.sourceId];
+    if (tok?.kind === 'coin') {
+      const mcap = tok.marketCap ? `MCAP ${formatCompactCurrency(tok.marketCap)}` : null;
+      const price =
+        tok.currentPrice !== null
+          ? `$${tok.currentPrice.toLocaleString('en-US', { maximumFractionDigits: 4 })}`
+          : null;
+      const delta = formatSignedPercent(tok.priceChange24h);
+      return `$${tok.symbol.toUpperCase()} · ${mcap ?? price ?? 'Live'} (${delta} 24h)`;
+    }
+    if (tok?.kind === 'onchain') {
+      const mcap = tok.marketCapUsd ? `MCAP ${formatCompactCurrency(tok.marketCapUsd)}` : null;
+      const delta = formatSignedPercent(tok.priceChange24h);
+      return `$${tok.symbol.toUpperCase()} (${tok.network.toUpperCase()}) · ${mcap ?? 'Live DEX'} (${delta} 24h)`;
+    }
+  }
+  return 'Live Coins, Memecoins, Charts & NFT Sticker Studio';
 }
 
 function buildOgBackdropSvg(title: string, subtitle: string): string {

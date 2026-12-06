@@ -4,6 +4,8 @@ import {
   escapeXml,
   generateAutoMoodSticker,
   generateFloorBattleSticker,
+  generateMemecoinAutoMood,
+  generateMemecoinFlipBattle,
   stickerSpecSchema,
   truncateText,
 } from '../../shared/sticker/index.js';
@@ -253,6 +255,47 @@ export function createShareApiRoutes(
     });
   });
 
+  router.get('/og/coin/:query', async (c) => {
+    const rawQuery = c.req
+      .param('query')
+      .replace(/\.png$/i, '')
+      .trim();
+    const token = await coingecko.resolveMemecoinTarget(rawQuery);
+    const mood = generateMemecoinAutoMood(token);
+    const resolved = await resolveStickerSources(mood.spec.sources, coingecko, imageProxy, {
+      inlineImages: true,
+    });
+    const png = await renderOgCardPng(mood.spec, resolved);
+    return new Response(new Uint8Array(png), {
+      status: 200,
+      headers: {
+        'Content-Type': 'image/png',
+        'Cache-Control': 'public, max-age=180, s-maxage=600, stale-while-revalidate=3600',
+      },
+    });
+  });
+
+  router.get('/og/flip', async (c) => {
+    const a = (c.req.query('a') ?? 'pepe').trim();
+    const b = (c.req.query('b') ?? 'dogwifcoin').trim();
+    const [left, right] = await Promise.all([
+      coingecko.resolveMemecoinTarget(a),
+      coingecko.resolveMemecoinTarget(b),
+    ]);
+    const battle = generateMemecoinFlipBattle(left, right);
+    const resolved = await resolveStickerSources(battle.spec.sources, coingecko, imageProxy, {
+      inlineImages: true,
+    });
+    const png = await renderOgCardPng(battle.spec, resolved);
+    return new Response(new Uint8Array(png), {
+      status: 200,
+      headers: {
+        'Content-Type': 'image/png',
+        'Cache-Control': 'public, max-age=180, s-maxage=600, stale-while-revalidate=3600',
+      },
+    });
+  });
+
   return router;
 }
 
@@ -322,6 +365,39 @@ export function createShareLandingRoutes(store: ShareStore) {
       canonicalUrl: `${origin}/vs/${encodeURIComponent(left)}/${encodeURIComponent(right)}`,
       ogImageUrl: `${origin}/api/v1/og/vs?a=${encodeURIComponent(left)}&b=${encodeURIComponent(right)}`,
       redirectTarget: `/?vs=${encodeURIComponent(`${left},${right}`)}`,
+    });
+    c.header('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
+    return c.html(html);
+  });
+
+  router.get('/coin/:query', (c) => {
+    const query = c.req.param('query').trim();
+    const origin = getPublicOrigin(c.req.url);
+    const display =
+      query.length > 18 ? `${query.slice(0, 8)}…${query.slice(-4)}` : `$${query.toUpperCase()}`;
+    const html = buildShareHtmlPage({
+      title: `${display} Live Raid Sticker`,
+      description: `Live ${display} market cap, chart & 6-sticker raid pack powered by CoinGecko.`,
+      canonicalUrl: `${origin}/coin/${encodeURIComponent(query)}`,
+      ogImageUrl: `${origin}/api/v1/og/coin/${encodeURIComponent(query)}.png`,
+      redirectTarget: `/?coin=${encodeURIComponent(query)}`,
+    });
+    c.header('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
+    return c.html(html);
+  });
+
+  router.get('/flip/:left/:right', (c) => {
+    const left = c.req.param('left').trim();
+    const right = c.req.param('right').trim();
+    const origin = getPublicOrigin(c.req.url);
+    const leftLabel = left.length > 14 ? `${left.slice(0, 6)}…` : `$${left.toUpperCase()}`;
+    const rightLabel = right.length > 14 ? `${right.slice(0, 6)}…` : `$${right.toUpperCase()}`;
+    const html = buildShareHtmlPage({
+      title: `${leftLabel} vs ${rightLabel} — Memecoin Flippening`,
+      description: 'Live CoinGecko Market Cap Flippening battle sticker — tap to counter-raid!',
+      canonicalUrl: `${origin}/flip/${encodeURIComponent(left)}/${encodeURIComponent(right)}`,
+      ogImageUrl: `${origin}/api/v1/og/flip?a=${encodeURIComponent(left)}&b=${encodeURIComponent(right)}`,
+      redirectTarget: `/?flip=${encodeURIComponent(`${left},${right}`)}`,
     });
     c.header('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
     return c.html(html);

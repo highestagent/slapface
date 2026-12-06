@@ -7,6 +7,7 @@ import {
   decodeRemixToken,
   formatSignedPercent,
   generateNftMemePack,
+  getMemecoinTicker,
   type DataSourceSpec,
   type DoodleKind,
   type PaletteId,
@@ -23,6 +24,10 @@ import {
   fetchAutoMood,
   fetchFloorBattle,
   fetchHealth,
+  fetchMemecoinAutoMood,
+  fetchMemecoinFlip,
+  fetchMemecoinMilestone,
+  fetchMemecoinRaidPack,
   fetchSharedSticker,
   resolveSources,
   type ApiHealthResponse,
@@ -45,7 +50,14 @@ export interface SparkleBurst {
 }
 
 export type DragDropPayload =
-  | { kind: 'coin'; id: string; vsCurrency?: string; withPrice?: boolean }
+  | { kind: 'coin'; id: string; vsCurrency?: string; withPrice?: boolean; customImageUrl?: string }
+  | {
+      kind: 'onchain';
+      network: string;
+      address: string;
+      withPrice?: boolean;
+      customImageUrl?: string;
+    }
   | { kind: 'nft'; id: string; withFloor?: boolean }
   | { kind: 'doodle'; doodle: DoodleKind; color?: string }
   | {
@@ -271,6 +283,19 @@ export function createFreeformLayer(
         rotation: 0,
       };
       break;
+    case 'mcap-milestone':
+      base = {
+        id,
+        type: 'mcap-milestone',
+        visible: true,
+        sourceId: fallbackSourceId,
+        style: 'bar',
+        x: clampX,
+        y: clampY,
+        scale: 1,
+        rotation: 0,
+      };
+      break;
   }
 
   return { ...base, ...overrides } as StickerLayer;
@@ -341,6 +366,8 @@ export function useStudioStore() {
   const [packItems, setPackItems] = useState<PackEntry[]>(() => loadStoredPack());
   const [generatingPack, setGeneratingPack] = useState(false);
   const [runningViral, setRunningViral] = useState(false);
+  const [customMascotUrl, setCustomMascotUrl] = useState<string | null>(null);
+  const [useMascotInRaid, setUseMascotInRaid] = useState(true);
   const [xp, setXp] = useState<number>(() => loadStoredXp());
   const [bursts, setBursts] = useState<SparkleBurst[]>([]);
   const [toast, setToast] = useState<string | null>(null);
@@ -401,6 +428,8 @@ export function useStudioStore() {
       const shareId = params.get('m')?.trim();
       const nftSlug = params.get('nft')?.trim();
       const vsPair = params.get('vs')?.trim();
+      const coinQuery = params.get('coin')?.trim();
+      const flipPair = params.get('flip')?.trim();
 
       if (shareId) {
         fetchSharedSticker(shareId)
@@ -410,11 +439,49 @@ export function useStudioStore() {
             setSelectedLayerIds([]);
             setTunerOpen(false);
             triggerBurst(50, 50);
-            showToast('Loaded shared SlapFace meme — swap any NFT to remix! 🔥');
+            showToast('Loaded shared SlapFace meme — swap any NFT or coin to remix! 🔥');
           })
           .catch(() => {
             showToast('That shared link expired — cook a fresh meme right here! ✨');
           });
+      } else if (flipPair) {
+        const [left, right] = flipPair.split(',').map((s) => s.trim());
+        if (left && right) {
+          void fetchMemecoinFlip(left, right)
+            .then((battle) => {
+              setSpecState(structuredClone(battle.spec));
+              setResolvedSources((prev) => ({
+                ...prev,
+                [battle.leftSource.sourceId]: battle.left,
+                [battle.rightSource.sourceId]: battle.right,
+              }));
+              setFromRemix(true);
+              setSelectedLayerIds([]);
+              setTunerOpen(false);
+              triggerBurst(50, 46);
+              showToast(
+                `⚔️ ${getMemecoinTicker(battle.left)} vs ${getMemecoinTicker(battle.right)} · ${battle.flipLabel}`,
+              );
+            })
+            .catch(() => undefined);
+        }
+      } else if (coinQuery) {
+        void fetchMemecoinAutoMood(coinQuery)
+          .then((result) => {
+            setSpecState(structuredClone(result.spec));
+            setResolvedSources((prev) => ({
+              ...prev,
+              [result.sourceSpec.sourceId]: result.token,
+            }));
+            setFromRemix(true);
+            setSelectedLayerIds([]);
+            setTunerOpen(false);
+            triggerBurst(50, 48);
+            showToast(
+              `${result.mood.emoji} Loaded ${getMemecoinTicker(result.token)} Raid Sticker — remix away!`,
+            );
+          })
+          .catch(() => undefined);
       } else if (vsPair) {
         const [left, right] = vsPair.split(',').map((s) => s.trim());
         if (left && right) {
@@ -618,7 +685,7 @@ export function useStudioStore() {
       }
 
       const primaryType: StickerLayer['type'] =
-        payload.kind === 'coin' || payload.kind === 'nft'
+        payload.kind === 'coin' || payload.kind === 'onchain' || payload.kind === 'nft'
           ? 'asset-image'
           : payload.kind === 'doodle'
             ? 'doodle'
@@ -630,8 +697,10 @@ export function useStudioStore() {
 
       const createdId = makeLayerId(primaryType);
       const isMashupBonus =
-        (payload.kind === 'coin' && spec.sources.some((s) => s.kind === 'nft')) ||
-        (payload.kind === 'nft' && spec.sources.some((s) => s.kind === 'coin'));
+        ((payload.kind === 'coin' || payload.kind === 'onchain') &&
+          spec.sources.some((s) => s.kind === 'nft')) ||
+        (payload.kind === 'nft' &&
+          spec.sources.some((s) => s.kind === 'coin' || s.kind === 'onchain'));
 
       commitSpec((prev) => {
         if (prev.layers.length >= 16) return prev;
@@ -658,11 +727,37 @@ export function useStudioStore() {
             id: createdId,
             size: 122,
             mask: 'circle',
+            ...(payload.customImageUrl ? { customImageUrl: payload.customImageUrl } : {}),
           });
           nextLayers.push(imgLayer);
           if (payload.withPrice && nextLayers.length < 16) {
             nextLayers.push(
               createFreeformLayer('price', sid, { x: pos.x, y: pos.y + 82 }, { size: 'md' }),
+            );
+          }
+        } else if (payload.kind === 'onchain') {
+          const cleanNet = payload.network.toLowerCase();
+          const sid = upsertSource({
+            sourceId: `onchain:${cleanNet}:${payload.address.slice(0, 8)}`,
+            kind: 'onchain',
+            network: cleanNet,
+            address: payload.address,
+          });
+          const imgLayer = createFreeformLayer('asset-image', sid, pos, {
+            id: createdId,
+            size: 132,
+            mask: 'circle',
+            ...(payload.customImageUrl ? { customImageUrl: payload.customImageUrl } : {}),
+          });
+          nextLayers.push(imgLayer);
+          if (payload.withPrice && nextLayers.length < 16) {
+            nextLayers.push(
+              createFreeformLayer(
+                'price',
+                sid,
+                { x: pos.x, y: pos.y + 86 },
+                { currencyMode: 'mcap', size: 'md', label: 'MCAP' },
+              ),
             );
           }
         } else if (payload.kind === 'nft') {
@@ -851,6 +946,213 @@ export function useStudioStore() {
       }
     },
     [awardXp, commitSpec, showToast, triggerBurst],
+  );
+
+  const patchSpecWithMascot = useCallback(
+    (inputSpec: StickerSpec, mascotUri: string | undefined): StickerSpec => {
+      if (!mascotUri) return structuredClone(inputSpec);
+      const clone = structuredClone(inputSpec);
+      const firstImg = clone.layers.find((l) => l.type === 'asset-image');
+      if (firstImg && firstImg.type === 'asset-image') {
+        firstImg.customImageUrl = mascotUri;
+      }
+      return clone;
+    },
+    [],
+  );
+
+  const runMemecoinAutoMood = useCallback(
+    async (query: string, mascotOverride?: string) => {
+      setRunningViral(true);
+      try {
+        const result = await fetchMemecoinAutoMood(query);
+        const mascot =
+          mascotOverride ?? (useMascotInRaid ? (customMascotUrl ?? undefined) : undefined);
+        commitSpec(() => patchSpecWithMascot(result.spec, mascot));
+        setResolvedSources((prev) => ({
+          ...prev,
+          [result.sourceSpec.sourceId]: result.token,
+        }));
+        setSelectedLayerId(null);
+        setTunerOpen(false);
+        setFromRemix(false);
+        triggerBurst(50, 48);
+        awardXp(20);
+        showToast(
+          `${result.mood.emoji} ${getMemecoinTicker(result.token)} ${result.mood.label} (${formatSignedPercent(result.change24h)} 24h) +20 XP`,
+        );
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Could not load that memecoin or CA');
+      } finally {
+        setRunningViral(false);
+      }
+    },
+    [
+      awardXp,
+      commitSpec,
+      customMascotUrl,
+      patchSpecWithMascot,
+      setSelectedLayerId,
+      showToast,
+      triggerBurst,
+      useMascotInRaid,
+    ],
+  );
+
+  const generateMemecoinRaidPackForQuery = useCallback(
+    async (query: string, mascotOverride?: string) => {
+      setGeneratingPack(true);
+      try {
+        const mascot =
+          mascotOverride ?? (useMascotInRaid ? (customMascotUrl ?? undefined) : undefined);
+        const res = await fetchMemecoinRaidPack(query, mascot);
+        const ticker = getMemecoinTicker(res.token);
+        const resolvedMap: ResolvedSourceMap = { [res.sourceSpec.sourceId]: res.token };
+        const now = new Date().toISOString();
+        const slug = `${res.token.symbol.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'meme'}-raid-pack`;
+
+        const entries: PackEntry[] = res.stickers.map((s, idx) => ({
+          id: `raid-${slug}-${Date.now().toString(36)}-${idx}`,
+          spec: s,
+          resolvedSnapshot: resolvedMap,
+          savedAt: now,
+        }));
+
+        setPackName(slug);
+        setPackItems(entries);
+        commitSpec(() => structuredClone(res.stickers[0]!));
+        setResolvedSources(resolvedMap);
+        setSelectedLayerId(null);
+        setTunerOpen(false);
+        setActiveTab('sheet');
+        triggerBurst(50, 48);
+        awardXp(50);
+        showToast(`🚀 Cooked 6-Sticker ${ticker} Raid Pack! +50 XP`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Could not build Raid Pack for that CA');
+      } finally {
+        setGeneratingPack(false);
+      }
+    },
+    [
+      awardXp,
+      commitSpec,
+      customMascotUrl,
+      setSelectedLayerId,
+      showToast,
+      triggerBurst,
+      useMascotInRaid,
+    ],
+  );
+
+  const runMemecoinFlip = useCallback(
+    async (leftQuery: string, rightQuery: string) => {
+      setRunningViral(true);
+      try {
+        const battle = await fetchMemecoinFlip(leftQuery, rightQuery);
+        commitSpec(() => structuredClone(battle.spec));
+        setResolvedSources((prev) => ({
+          ...prev,
+          [battle.leftSource.sourceId]: battle.left,
+          [battle.rightSource.sourceId]: battle.right,
+        }));
+        setSelectedLayerId(null);
+        setTunerOpen(false);
+        setFromRemix(false);
+        triggerBurst(50, 46);
+        awardXp(35);
+        showToast(
+          `⚔️ ${getMemecoinTicker(battle.left)} vs ${getMemecoinTicker(battle.right)} · ${battle.flipLabel}! +35 XP`,
+        );
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Could not launch Flippening battle');
+      } finally {
+        setRunningViral(false);
+      }
+    },
+    [awardXp, commitSpec, setSelectedLayerId, showToast, triggerBurst],
+  );
+
+  const runMemecoinMilestone = useCallback(
+    async (query: string, customTargetUsd?: number, mascotOverride?: string) => {
+      setRunningViral(true);
+      try {
+        const res = await fetchMemecoinMilestone(query, customTargetUsd);
+        const mascot =
+          mascotOverride ?? (useMascotInRaid ? (customMascotUrl ?? undefined) : undefined);
+        commitSpec(() => patchSpecWithMascot(res.spec, mascot));
+        setResolvedSources((prev) => ({
+          ...prev,
+          [res.sourceSpec.sourceId]: res.token,
+        }));
+        setSelectedLayerId(null);
+        setTunerOpen(false);
+        setFromRemix(false);
+        triggerBurst(50, 48);
+        awardXp(25);
+        showToast(
+          `🎯 ${getMemecoinTicker(res.token)} → ${res.milestone.targetLabel} (${res.milestone.progressPct}%)! +25 XP`,
+        );
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Could not build MCAP milestone sticker');
+      } finally {
+        setRunningViral(false);
+      }
+    },
+    [
+      awardXp,
+      commitSpec,
+      customMascotUrl,
+      patchSpecWithMascot,
+      setSelectedLayerId,
+      showToast,
+      triggerBurst,
+      useMascotInRaid,
+    ],
+  );
+
+  const applyCustomMascotToCanvas = useCallback(
+    (dataUri: string) => {
+      setCustomMascotUrl(dataUri);
+      let touchedId: string | null = null;
+      commitSpec((prev) => {
+        const existingImg = prev.layers.find((l) => l.type === 'asset-image');
+        if (existingImg) {
+          touchedId = existingImg.id;
+          return {
+            ...prev,
+            layers: prev.layers.map((l) =>
+              l.id === existingImg.id && l.type === 'asset-image'
+                ? { ...l, customImageUrl: dataUri }
+                : l,
+            ),
+          };
+        }
+        const fallbackSource = prev.sources[0]?.sourceId ?? 'coin:pepe';
+        const nextSources =
+          prev.sources.length > 0
+            ? prev.sources
+            : [{ sourceId: 'coin:pepe', kind: 'coin' as const, id: 'pepe', vsCurrency: 'usd' }];
+        const newLayer = createFreeformLayer(
+          'asset-image',
+          fallbackSource,
+          { x: 256, y: 236 },
+          { size: 152, mask: 'circle', customImageUrl: dataUri },
+        );
+        touchedId = newLayer.id;
+        return {
+          ...prev,
+          layout: 'freeform',
+          sources: nextSources,
+          layers: [...prev.layers, newLayer],
+        };
+      });
+      if (touchedId) setSelectedLayerId(touchedId);
+      triggerBurst(50, 46);
+      awardXp(25);
+      showToast('🎭 Slapped your custom mascot onto the sticker! +25 XP');
+    },
+    [awardXp, commitSpec, setSelectedLayerId, showToast, triggerBurst],
   );
 
   const loadSpecDirectly = useCallback(
@@ -1198,6 +1500,15 @@ export function useStudioStore() {
     generatingPack,
     runAutoMoodForNft,
     runFloorBattle,
+    runMemecoinAutoMood,
+    generateMemecoinRaidPackForQuery,
+    runMemecoinFlip,
+    runMemecoinMilestone,
+    customMascotUrl,
+    setCustomMascotUrl,
+    useMascotInRaid,
+    setUseMascotInRaid,
+    applyCustomMascotToCanvas,
     runningViral,
     loadSpecDirectly,
     fromRemix,

@@ -6,6 +6,7 @@ export * from './builder.js';
 export * from './recipes.js';
 export * from './meme-pack.js';
 export * from './viral.js';
+export * from './memecoin.js';
 export * from './remix.js';
 export * from './animator.js';
 export * from './renderer.js';
