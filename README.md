@@ -6,7 +6,7 @@
 
 ### Turn any coin, NFT, or contract address into a live, animated meme sticker, then take it to X, Telegram, and Discord.
 
-**[Open the studio →](https://slapface.vercel.app)** · [Memecoin raids](#memecoin-raid-kit) · [NFT memes](#nft-meme-engine) · [Remix links](#share-links-and-remixes) · [Bots](#slapface-bots) · [API](#sticker-api) · [Self-host](#run-it-yourself)
+**[Open the studio →](https://slapface.vercel.app)** · [Memecoin raids](#memecoin-raid-kit) · [NFT memes](#nft-meme-engine) · [Remix links](#share-links-and-remixes) · [Bots](#slapface-bots) · [AI agents (MCP)](#mcp-server) · [API](#sticker-api) · [Self-host](#run-it-yourself)
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fhighestagent%2Fslapface)
 &nbsp;
@@ -52,6 +52,7 @@ Crypto Twitter runs on memes, and memes about money go stale the moment the pric
 - **Any ticker, any contract.** Paste `$PEPE`, `wif`, a Solana mint, or a Base/ETH `0x…` address. Brand-new tokens that aren't listed on CoinGecko yet resolve through GeckoTerminal DEX pools.
 - **It moves.** Any sticker exports as a transparent looping **GIF** or **animated WebP**, using the same animation code as the live preview.
 - **It spreads.** Short links unfurl as 1200×630 cards, every share is one click away from a remix, and packs publish straight to Telegram.
+- **Agents can drive it.** The built-in MCP server lets Claude, Cursor, or any MCP client look up a coin, cook the GIF, zip the pack, and post the link in one conversation.
 - **No signup, no API key required.** The studio, bots, and API all run in keyless mode. Add a CoinGecko key when you need higher rate limits.
 
 ---
@@ -132,6 +133,80 @@ Bring SlapFace into the chats where raids actually happen. The studio's **Bots**
 
 - **Telegram sticker packs in one click.** Stickers are rasterized to 512×512 transparent WebP and published as an installable `t.me/addstickers/<pack>_by_<bot>` link, from the studio's _Push Pack to Telegram_ or from `/pack` and `/raidpack` in chat.
 - **Discord** uses native slash commands with Ed25519 request verification.
+
+---
+
+## MCP server
+
+SlapFace ships a [Model Context Protocol](https://modelcontextprotocol.io) server, so AI agents can make stickers the same way the studio and bots do. Ask _"make a raid kit for $BONK"_ and the agent looks up the live numbers, renders the GIF, zips the Telegram pack, and hands back a share link. Results come with preview images, so the agent can check its work.
+
+### Connect
+
+**Hosted, nothing to install.** The endpoint is `https://slapface.vercel.app/mcp` (Streamable HTTP).
+
+```bash
+claude mcp add --transport http slapface https://slapface.vercel.app/mcp
+```
+
+In Claude's apps, add the URL as a custom connector. In Cursor, put it in `.cursor/mcp.json`:
+
+```json
+{ "mcpServers": { "slapface": { "url": "https://slapface.vercel.app/mcp" } } }
+```
+
+**Local (stdio), which can also save files to disk.** From a clone, run `npm install && npm run build:mcp`, then point your client at the bundle:
+
+```json
+{
+  "mcpServers": {
+    "slapface": {
+      "command": "node",
+      "args": ["/absolute/path/to/slapface/dist/mcp/stdio.js"],
+      "env": { "SLAPFACE_OUTPUT_DIR": "/absolute/path/to/stickers" }
+    }
+  }
+}
+```
+
+With Claude Code: `claude mcp add slapface -- node /absolute/path/to/slapface/dist/mcp/stdio.js`.
+
+### Tools
+
+| Area      | Tools                                                                                                                |
+| --------- | -------------------------------------------------------------------------------------------------------------------- |
+| Discover  | `search_assets`, `get_trending`, `list_memecoins`, `lookup_memecoin` (tickers or raw CAs), `get_nft_collection`      |
+| Memecoins | `make_raid_sticker`, `make_flip_battle`, `make_mcap_milestone`, `make_raid_pack` (optional custom mascot)            |
+| NFTs      | `make_nft_mood_sticker`, `make_nft_floor_battle`, `make_nft_meme_pack`                                               |
+| Studio    | `compose_sticker` (shapes, finishes, palettes, doodles), `render_sticker` (any `StickerSpec`), `get_sticker_catalog` |
+| Share     | `share_sticker` (short `/m/<id>` link with a 1200×630 card)                                                          |
+| Bots      | `try_bot_command` (dry-run `/raid`, `/flip`, `/pack`, …), `get_bot_links`                                            |
+
+Every sticker result includes:
+
+- a one-line headline with the live move
+- a JSON block with prices, mood, and milestone
+- live render URLs for `png`, `gif`, `webp`, `awebp`, and `svg` (they re-render with fresh prices)
+- a share page
+- a small PNG preview
+
+The local server adds `save_to`, which writes the sticker or `.zip` pack to disk, and `mascot_path`, which reads a mascot image. Large mascots are shrunk to fit automatically.
+
+Agents also get:
+
+- **Resources:**
+  - `slapface://guide`: which tool to use, and the `StickerSpec` format
+  - `slapface://catalog`: every shape, finish, palette, and doodle
+  - `slapface://recipes/{id}`: starter specs to remix
+- **Prompts:** `raid_kit`, `flippening`, and `nft_floor_report`, multi-step workflows that clients can show as slash commands.
+
+| Variable (local server) | Default                       | Purpose                                               |
+| ----------------------- | ----------------------------- | ----------------------------------------------------- |
+| `SLAPFACE_API_URL`      | `https://slapface.vercel.app` | API to call. Use `http://localhost:3001` for dev.     |
+| `SLAPFACE_OUTPUT_DIR`   | working directory             | Base folder for relative `save_to` and `mascot_path`. |
+| `SLAPFACE_PREVIEW_SIZE` | `384`                         | Preview image size in px. `0` turns previews off.     |
+| `SLAPFACE_TIMEOUT_MS`   | `45000`                       | Per-request API timeout.                              |
+
+Self-hosted deployments serve the same endpoint at `/mcp` (`http://localhost:3001/mcp` in dev). To check a setup, run `npm run mcp:smoke`. Add `--built` to test the bundle, or `--remote <url>` to test a hosted endpoint.
 
 ---
 
@@ -365,7 +440,12 @@ src/
 ├── server/
 │   ├── routes/        market · stickers · shares · bots
 │   └── services/      CoinGecko client, rasterizer, OG cards, share store, Telegram, Discord
-└── shared/sticker/    schema, builder, renderer, animator, remix, NFT + memecoin generators
+├── shared/sticker/    schema, builder, renderer, animator, remix, NFT + memecoin generators
+└── mcp/
+    ├── api/           typed SlapFace API client + live render-URL builders
+    ├── tools/         MCP tools by domain: discovery · memecoins · nfts · studio · sharing · bots
+    ├── server.ts      transport-agnostic MCP server factory (+ resources, prompts)
+    └── stdio.ts · http.ts   local stdio entry · hosted /mcp route
 api/index.ts           Vercel Function entrypoint
 assets/fonts/          Bundled OFL fonts (Fredoka, Nunito, Plus Jakarta Sans, Space Grotesk, JetBrains Mono)
 ```
@@ -381,6 +461,8 @@ npm run lint          # ESLint
 npm run test          # Vitest unit + API integration tests
 npm run format        # Prettier
 npm run verify        # format:check + typecheck + lint + test
+npm run mcp           # run the MCP server over stdio from source
+npm run mcp:smoke     # call the MCP's tools against a real API
 ```
 
 Turn on the pre-commit Prettier hook with `git config core.hooksPath .githooks`.
@@ -408,6 +490,7 @@ Turn on the pre-commit Prettier hook with `git config core.hooksPath .githooks`.
 - `COINGECKO_API_KEY` and bot tokens stay server-side. They are never sent to the browser or returned by any endpoint, `/bots/status` included.
 - The image proxy only fetches HTTPS images from official `*.coingecko.com` hosts.
 - Short-link creation is rate-limited and size-capped, and links expire automatically.
+- The hosted `/mcp` endpoint is stateless and never touches the filesystem. Only the local stdio server can read or write files, and only at paths the agent passes it.
 - Market, NFT, and onchain data is **powered by the [CoinGecko API](https://www.coingecko.com/en/api)** and GeckoTerminal.
 
 ## License
