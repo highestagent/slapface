@@ -5,6 +5,7 @@ import { Hono } from 'hono';
 import { compress } from 'hono/compress';
 import { cors } from 'hono/cors';
 import { ZodError } from 'zod';
+import { createMcpHttpRoutes } from '../mcp/http.js';
 import { createBotRoutes, type BotRoutesConfig } from './routes/bots.js';
 import { createMarketRoutes } from './routes/market.js';
 import {
@@ -134,6 +135,14 @@ export function createApp(deps: AppDependencies = {}) {
   app.route('/api/v1', createShareApiRoutes(shareStore, coingecko, imageProxy));
   app.route('/api/v1', createBotRoutes(coingecko, imageProxy, deps.bots));
   app.route('/', createShareLandingRoutes(shareStore));
+  // Hosted MCP endpoint: tools call this same app in-process (no extra network hop).
+  app.route(
+    '/',
+    createMcpHttpRoutes({
+      apiFetch: async (input, init) =>
+        app.fetch(input instanceof Request ? input : new Request(input, init)),
+    }),
+  );
 
   app.notFound((c) => {
     if (c.req.path.startsWith('/api/')) {
