@@ -134,15 +134,16 @@ export interface BotStatusResponse {
     configured: boolean;
     hasOwnerUserId: boolean;
     hasWebhookSecret: boolean;
+    canPublishPack: boolean;
     botUsername: string | null;
-    webhookUrl: string;
-    publishEndpoint: string;
+    botUrl: string | null;
+    addToGroupUrl: string | null;
     commands: Array<{ command: string; description: string }>;
   };
   discord: {
     configured: boolean;
     hasApplicationId: boolean;
-    interactionsUrl: string;
+    inviteUrl: string | null;
     commands: Array<{ name: string; description: string }>;
   };
 }

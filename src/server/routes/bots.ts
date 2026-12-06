@@ -143,14 +143,22 @@ export function createBotRoutes(
   ).trim();
   const configuredPublicBase = config.publicBaseUrl ?? process.env.PUBLIC_BASE_URL;
 
-  router.get('/bots/status', (c) => {
+  router.get('/bots/status', async (c) => {
     const origin = getBaseOrigin(c.req.url, configuredPublicBase);
+    let botUsername = telegram.getStatus().botUsername;
+    if (telegram.isConfigured() && !botUsername) {
+      botUsername = await telegram.getBotUsername().catch(() => null);
+    }
+    const tgStatus = telegram.getStatus();
+    c.header('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
     return c.json({
       publicBaseUrl: origin,
       telegram: {
-        ...telegram.getStatus(),
-        webhookUrl: `${origin}/api/v1/bots/telegram/webhook`,
-        publishEndpoint: `${origin}/api/v1/bots/telegram/publish-pack`,
+        ...tgStatus,
+        botUsername,
+        canPublishPack: tgStatus.configured && tgStatus.hasOwnerUserId,
+        botUrl: botUsername ? `https://t.me/${botUsername}` : null,
+        addToGroupUrl: botUsername ? `https://t.me/${botUsername}?startgroup=true` : null,
         commands: [
           { command: '/meme <nft> [gif]', description: 'Auto-Mood NFT sticker or GIF' },
           { command: '/vs <nftA> <nftB>', description: 'Live Floor Battle VS sticker' },
@@ -160,7 +168,9 @@ export function createBotRoutes(
       discord: {
         configured: discordPublicKey.length === 64,
         hasApplicationId: discordApplicationId.length > 0,
-        interactionsUrl: `${origin}/api/v1/bots/discord/interactions`,
+        inviteUrl: discordApplicationId
+          ? `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(discordApplicationId)}&scope=applications.commands`
+          : null,
         commands: DISCORD_SLASH_COMMANDS,
       },
     });
@@ -339,7 +349,7 @@ export function createBotRoutes(
         {
           error: {
             code: 'DISCORD_NOT_CONFIGURED',
-            message: 'Set DISCORD_PUBLIC_KEY in .env to handle Discord Interactions.',
+            message: 'Discord Interactions are not currently enabled on this deployment.',
           },
         },
         503,

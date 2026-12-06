@@ -148,7 +148,7 @@ export class TelegramBotService {
       throw new TelegramBotError(
         503,
         'TELEGRAM_NOT_CONFIGURED',
-        'Set TELEGRAM_BOT_TOKEN in .env (from @BotFather) to enable 1-click Telegram publishing.',
+        'Telegram pack publishing is temporarily unavailable — download the 512px WebP ZIP pack instead.',
       );
     }
   }
@@ -187,7 +187,7 @@ export class TelegramBotService {
       throw new TelegramBotError(
         400,
         'TELEGRAM_USER_ID_REQUIRED',
-        'A numeric Telegram user ID is required (pass userId or set TELEGRAM_OWNER_USER_ID in .env).',
+        'Direct web publishing is not enabled yet — download the 512px WebP ZIP pack or type /pack in Telegram!',
       );
     }
 

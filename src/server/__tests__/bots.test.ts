@@ -88,6 +88,7 @@ describe('Telegram & Discord Bot Distribution APIs (/api/v1/bots)', () => {
           webhookSecret: 'super-secret-hook',
           fetchImpl: mockTgFetch as unknown as typeof fetch,
         }),
+        discordApplicationId: '111222333444555666',
         publicBaseUrl: 'https://slapface.example',
       },
     });
@@ -96,6 +97,10 @@ describe('Telegram & Discord Bot Distribution APIs (/api/v1/bots)', () => {
     expect(statusRes.status).toBe(200);
     const statusJson = await statusRes.json();
     expect(statusJson.telegram.configured).toBe(true);
+    expect(statusJson.telegram.canPublishPack).toBe(true);
+    expect(statusJson.telegram.botUsername).toBe('SlapFaceBot');
+    expect(statusJson.telegram.addToGroupUrl).toBe('https://t.me/SlapFaceBot?startgroup=true');
+    expect(statusJson.discord.inviteUrl).toContain('client_id=111222333444555666');
     expect(JSON.stringify(statusJson)).not.toContain('FAKE-TG-TOKEN');
     expect(JSON.stringify(statusJson)).not.toContain('super-secret-hook');
 
