@@ -1,6 +1,10 @@
-import type { DataSourceSpec, ResolvedSourceData, ResolvedSourceMap } from '../../shared/sticker';
-import type { CoinGeckoClient } from './coingecko';
-import type { ImageProxyService } from './image-proxy';
+import type {
+  DataSourceSpec,
+  ResolvedSourceData,
+  ResolvedSourceMap,
+} from '../../shared/sticker/index.js';
+import type { CoinGeckoClient } from './coingecko.js';
+import type { ImageProxyService } from './image-proxy.js';
 
 export interface ResolveSourcesOptions {
   inlineImages?: boolean;

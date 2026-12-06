@@ -1,5 +1,5 @@
 import { unzlibSync, zlibSync } from 'fflate';
-import { stickerSpecSchema, type StickerSpec } from './schema';
+import { stickerSpecSchema, type StickerSpec } from './schema.js';
 
 const MAX_REMIX_TOKEN_LENGTH = 12_000;
 const MAX_DECOMPRESSED_BYTES = 24_000;

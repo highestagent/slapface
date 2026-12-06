@@ -1,4 +1,4 @@
-import type { PaletteId } from './schema';
+import type { PaletteId } from './schema.js';
 
 export interface StickerPalette {
   id: PaletteId;

@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { STARTER_RECIPES } from '../../shared/sticker';
-import { createApp } from '../app';
-import { CoinGeckoClient } from '../services/coingecko';
-import { ImageProxyService } from '../services/image-proxy';
-import { TelegramBotService } from '../services/telegram';
+import { STARTER_RECIPES } from '../../shared/sticker/index.js';
+import { createApp } from '../app.js';
+import { CoinGeckoClient } from '../services/coingecko.js';
+import { ImageProxyService } from '../services/image-proxy.js';
+import { TelegramBotService } from '../services/telegram.js';
 
 function createMockCoinGeckoFetch() {
   return vi.fn(async (input: RequestInfo | URL) => {

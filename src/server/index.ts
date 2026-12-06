@@ -1,8 +1,8 @@
 import 'dotenv/config';
 import { serve } from '@hono/node-server';
-import { createApp } from './app';
-import { CoinGeckoClient } from './services/coingecko';
-import { ImageProxyService } from './services/image-proxy';
+import { createApp } from './app.js';
+import { CoinGeckoClient } from './services/coingecko.js';
+import { ImageProxyService } from './services/image-proxy.js';
 
 const port = Number(process.env.PORT ?? 3001);
 

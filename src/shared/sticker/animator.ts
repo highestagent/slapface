@@ -1,4 +1,4 @@
-import type { StickerAnimation, StickerLayer, StickerSpec } from './schema';
+import type { StickerAnimation, StickerLayer, StickerSpec } from './schema.js';
 
 export interface AnimationPresetMeta {
   id: StickerAnimation;

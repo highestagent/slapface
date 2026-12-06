@@ -8,17 +8,17 @@ import {
   generateNftMemePack,
   stickerSpecSchema,
   type ResolvedNftData,
-} from '../../shared/sticker';
-import { CoinGeckoApiError, type CoinGeckoClient } from '../services/coingecko';
+} from '../../shared/sticker/index.js';
+import { CoinGeckoApiError, type CoinGeckoClient } from '../services/coingecko.js';
 import {
   DISCORD_SLASH_COMMANDS,
   buildDiscordEmbedResponse,
   verifyDiscordSignature,
-} from '../services/discord';
-import type { ImageProxyService } from '../services/image-proxy';
-import { renderStickerOutput } from '../services/rasterizer';
-import { resolveStickerSources } from '../services/source-resolver';
-import { TelegramBotService, parseTelegramCommand } from '../services/telegram';
+} from '../services/discord.js';
+import type { ImageProxyService } from '../services/image-proxy.js';
+import { renderStickerOutput } from '../services/rasterizer.js';
+import { resolveStickerSources } from '../services/source-resolver.js';
+import { TelegramBotService, parseTelegramCommand } from '../services/telegram.js';
 
 const NFT_ALIASES: Record<string, string> = {
   pudgy: 'pudgy-penguins',

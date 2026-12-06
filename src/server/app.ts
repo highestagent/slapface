@@ -5,12 +5,12 @@ import { Hono } from 'hono';
 import { compress } from 'hono/compress';
 import { cors } from 'hono/cors';
 import { ZodError } from 'zod';
-import { createBotRoutes, type BotRoutesConfig } from './routes/bots';
-import { createMarketRoutes } from './routes/market';
-import { createStickerRoutes } from './routes/stickers';
-import { CoinGeckoApiError, CoinGeckoClient } from './services/coingecko';
-import { ImageProxyError, ImageProxyService } from './services/image-proxy';
-import { TelegramBotError } from './services/telegram';
+import { createBotRoutes, type BotRoutesConfig } from './routes/bots.js';
+import { createMarketRoutes } from './routes/market.js';
+import { createStickerRoutes } from './routes/stickers.js';
+import { CoinGeckoApiError, CoinGeckoClient } from './services/coingecko.js';
+import { ImageProxyError, ImageProxyService } from './services/image-proxy.js';
+import { TelegramBotError } from './services/telegram.js';
 
 export interface AppDependencies {
   coingecko?: CoinGeckoClient;

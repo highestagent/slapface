@@ -1,11 +1,11 @@
 import { unzipSync } from 'fflate';
 import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
-import vercelHandler from '../../../api/index';
-import { createSticker } from '../../shared/sticker';
-import { createApp } from '../app';
-import { CoinGeckoClient } from '../services/coingecko';
-import { ImageProxyService } from '../services/image-proxy';
+import vercelHandler from '../../../api/index.js';
+import { createSticker } from '../../shared/sticker/index.js';
+import { createApp } from '../app.js';
+import { CoinGeckoClient } from '../services/coingecko.js';
+import { ImageProxyService } from '../services/image-proxy.js';
 
 function createMockFetch() {
   return vi.fn(async (input: RequestInfo | URL) => {

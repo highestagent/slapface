@@ -1,4 +1,4 @@
-import { TtlCache } from './cache';
+import { TtlCache } from './cache.js';
 
 const ALLOWED_IMAGE_HOSTS = new Set([
   'coin-images.coingecko.com',

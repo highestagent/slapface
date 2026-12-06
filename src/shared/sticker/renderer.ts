@@ -1,4 +1,4 @@
-import { renderDoodleInnerSvg } from './doodles';
+import { renderDoodleInnerSvg } from './doodles.js';
 import {
   escapeXml,
   formatCompactCurrency,
@@ -7,8 +7,8 @@ import {
   formatSignedPercent,
   formatSplitPrice,
   truncateText,
-} from './format';
-import { STAMP_TONES, STICKER_PALETTES, type StickerPalette } from './palettes';
+} from './format.js';
+import { STAMP_TONES, STICKER_PALETTES, type StickerPalette } from './palettes.js';
 import type {
   ResolvedSourceData,
   ResolvedSourceMap,
@@ -16,7 +16,7 @@ import type {
   StickerLayer,
   StickerShape,
   StickerSpec,
-} from './schema';
+} from './schema.js';
 
 export interface RenderStickerOptions {
   /** Output viewport width & height in px (canonical design coordinate space is always 512x512). */

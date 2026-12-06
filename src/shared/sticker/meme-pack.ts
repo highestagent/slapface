@@ -1,5 +1,5 @@
-import { createSticker } from './builder';
-import type { StickerSpec } from './schema';
+import { createSticker } from './builder.js';
+import type { StickerSpec } from './schema.js';
 
 /**
  * Generates an instant viral 6-sticker NFT Reaction Meme Pack for ANY CoinGecko NFT collection ID.

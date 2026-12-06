@@ -1,5 +1,5 @@
-import { createSticker } from './builder';
-import type { StickerSpec } from './schema';
+import { createSticker } from './builder.js';
+import type { StickerSpec } from './schema.js';
 
 export interface StickerRecipe {
   id: string;

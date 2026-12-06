@@ -1,11 +1,15 @@
 import { unzipSync } from 'fflate';
 import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
-import { STARTER_RECIPES, renderStickerSvg, type ResolvedSourceMap } from '../../../shared/sticker';
-import { TtlCache } from '../cache';
-import { CoinGeckoClient } from '../coingecko';
-import { ImageProxyError, validateAllowedImageUrl } from '../image-proxy';
-import { buildStickerPackZip, rasterizeStickerSvg } from '../rasterizer';
+import {
+  STARTER_RECIPES,
+  renderStickerSvg,
+  type ResolvedSourceMap,
+} from '../../../shared/sticker/index.js';
+import { TtlCache } from '../cache.js';
+import { CoinGeckoClient } from '../coingecko.js';
+import { ImageProxyError, validateAllowedImageUrl } from '../image-proxy.js';
+import { buildStickerPackZip, rasterizeStickerSvg } from '../rasterizer.js';
 
 const SAMPLE_SOURCES: ResolvedSourceMap = {
   'coin:bitcoin': {

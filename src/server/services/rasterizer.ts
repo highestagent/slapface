@@ -12,7 +12,7 @@ import {
   type ExportFormat,
   type ResolvedSourceMap,
   type StickerSpec,
-} from '../../shared/sticker';
+} from '../../shared/sticker/index.js';
 
 const require = createRequire(import.meta.url);
 const { GIFEncoder, quantize, applyPalette } = require('gifenc') as typeof GifencTypes;

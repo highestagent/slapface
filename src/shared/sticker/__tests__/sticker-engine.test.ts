@@ -17,7 +17,7 @@ import {
   stickerSpecSchema,
   type ResolvedNftData,
   type ResolvedSourceMap,
-} from '../index';
+} from '../index.js';
 
 const MOCK_SOURCES: ResolvedSourceMap = {
   'coin:bitcoin': {

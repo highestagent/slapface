@@ -1,5 +1,5 @@
-import { createSticker } from './builder';
-import type { ResolvedNftData, StickerSpec } from './schema';
+import { createSticker } from './builder.js';
+import type { ResolvedNftData, StickerSpec } from './schema.js';
 
 export type AutoMoodTier = 'mega-pump' | 'green' | 'crab' | 'dip' | 'rekt';
 

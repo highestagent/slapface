@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
-import type { CoinGeckoClient } from '../services/coingecko';
-import type { ImageProxyService } from '../services/image-proxy';
+import type { CoinGeckoClient } from '../services/coingecko.js';
+import type { ImageProxyService } from '../services/image-proxy.js';
 
 export function createMarketRoutes(coingecko: CoinGeckoClient, imageProxy: ImageProxyService) {
   const router = new Hono();

@@ -1,4 +1,4 @@
-import type { DoodleKind } from './doodles';
+import type { DoodleKind } from './doodles.js';
 import {
   doodleKindSchema,
   paletteIdSchema,
@@ -13,7 +13,7 @@ import {
   type StickerLayer,
   type StickerLayout,
   type StickerSpec,
-} from './schema';
+} from './schema.js';
 
 interface FreeformPlacement {
   x?: number;

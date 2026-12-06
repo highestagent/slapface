@@ -4,8 +4,8 @@ import type {
   ResolvedNftData,
   ResolvedOnchainData,
   ResolvedTrendingItem,
-} from '../../shared/sticker';
-import { TtlCache, type CacheStats } from './cache';
+} from '../../shared/sticker/index.js';
+import { TtlCache, type CacheStats } from './cache.js';
 
 export type ActiveCoinGeckoMode = 'demo' | 'pro' | 'keyless';
 

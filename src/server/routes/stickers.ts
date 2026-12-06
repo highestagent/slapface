@@ -19,11 +19,15 @@ import {
   stickerAnimationSchema,
   stickerFinishSchema,
   stickerShapeSchema,
-} from '../../shared/sticker';
-import type { CoinGeckoClient } from '../services/coingecko';
-import type { ImageProxyService } from '../services/image-proxy';
-import { buildStickerPackZip, renderStickerOutput, slugifyFilename } from '../services/rasterizer';
-import { resolveStickerSources } from '../services/source-resolver';
+} from '../../shared/sticker/index.js';
+import type { CoinGeckoClient } from '../services/coingecko.js';
+import type { ImageProxyService } from '../services/image-proxy.js';
+import {
+  buildStickerPackZip,
+  renderStickerOutput,
+  slugifyFilename,
+} from '../services/rasterizer.js';
+import { resolveStickerSources } from '../services/source-resolver.js';
 
 const resolveSourcesBodySchema = z.object({
   sources: z.array(dataSourceSpecSchema).max(10),

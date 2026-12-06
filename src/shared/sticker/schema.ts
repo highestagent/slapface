@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DOODLE_KINDS } from './doodles';
+import { DOODLE_KINDS } from './doodles.js';
 
 export const stickerShapeSchema = z.enum([
   'freeform',
