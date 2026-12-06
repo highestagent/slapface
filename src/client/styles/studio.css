@@ -1390,7 +1390,7 @@
 
 .play-toast {
   position: fixed;
-  bottom: 78px;
+  top: 76px;
   right: 26px;
   padding: 9px 16px;
   border-radius: var(--radius-pill);
@@ -1431,6 +1431,81 @@
   border: 2px solid var(--ink);
   background: #fff9ef;
   box-shadow: 0 3px 0 var(--ink);
+}
+
+.vs-arena-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-bubbly);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+
+.vs-matchup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.vs-matchup-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 12px;
+  border: 2px solid var(--ink);
+  background: #ffffff;
+  box-shadow: 0 2px 0 var(--ink);
+  font-family: var(--font-bubbly);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    background 0.12s ease;
+}
+
+.vs-matchup-btn:hover {
+  background: var(--sunny-soft);
+  transform: translateY(-1px);
+}
+
+.vs-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #ff5c93;
+  color: #ffffff;
+  border: 1.5px solid var(--ink);
+  flex-shrink: 0;
+}
+
+.vs-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vs-custom-row .play-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.vs-mid {
+  font-family: var(--font-bubbly);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  flex-shrink: 0;
 }
 
 .remix-hint-pill {

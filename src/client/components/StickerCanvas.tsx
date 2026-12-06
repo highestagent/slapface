@@ -870,7 +870,7 @@ export function StickerCanvas({
         ) : fromRemix ? (
           <div className="helper-hint-pill remix-hint-pill">
             <Link2 size={14} color="#FF5C93" />
-            <span>Remixing a shared meme — drop your NFT collection to counter-meme!</span>
+            <span>Remixing a shared meme — swap any coin or NFT to counter-meme!</span>
             <button
               type="button"
               className="mini-pill-btn"
@@ -883,7 +883,9 @@ export function StickerCanvas({
         ) : (
           <div className="helper-hint-pill">
             <Sparkles size={14} color="#FF5C93" />
-            <span>Drop Laser Eyes, Shades, or Tears onto any NFT — drag &amp; tilt to meme!</span>
+            <span>
+              Drop Laser Eyes, Shades, or Tears onto any memecoin or NFT — drag &amp; tilt to meme!
+            </span>
           </div>
         )}
       </div>

@@ -1337,10 +1337,6 @@ export function renderStickerSvg(
     );
 
     if (geom.isFreeform) {
-      const holoTag =
-        finish === 'holo'
-          ? `<rect x="0" y="0" width="512" height="512" fill="url(#holo-sheen)" opacity="0.45" style="mix-blend-mode: screen;" pointer-events="none" />`
-          : '';
       const freeformFilterAttr =
         borderWidth > 0 ? ' filter="url(#freeform-diecut)"' : ' filter="url(#sticker-shadow)"';
       return `<svg xmlns="http://www.w3.org/2000/svg" width="${outputSize}" height="${outputSize}" viewBox="0 0 512 512" role="img" aria-label="${escapeXml(spec.title)}">
@@ -1350,7 +1346,6 @@ export function renderStickerSvg(
   <g${freeformFilterAttr}>
     ${renderedLayers.join('\n    ')}
   </g>
-  ${holoTag}
   ${attributionMarkup}
   ${guidesMarkup}
 </svg>`;
