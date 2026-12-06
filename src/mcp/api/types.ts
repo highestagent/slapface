@@ -125,6 +125,28 @@ export interface BotSimulateResponse {
   spec?: StickerSpec;
 }
 
+export interface BotStatusResponse {
+  publicBaseUrl: string;
+  telegram: {
+    configured: boolean;
+    botUsername: string | null;
+    canPublishPack: boolean;
+    botUrl: string | null;
+    addToGroupUrl: string | null;
+    commands: Array<{ command: string; description: string }>;
+  };
+  discord: {
+    configured: boolean;
+    hasApplicationId: boolean;
+    inviteUrl: string | null;
+    commands: Array<{
+      name: string;
+      description: string;
+      options?: Array<{ name: string; description: string; required?: boolean }>;
+    }>;
+  };
+}
+
 /** Ergonomic params for `GET /stickers/quick` (mirrors the API query string). */
 export interface QuickStickerParams {
   coin?: string;

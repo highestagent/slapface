@@ -3,12 +3,16 @@
  * real rasterizer) backed by a mocked CoinGecko/GeckoTerminal upstream and an in-memory
  * share store — so tests never hit the network or a real Blob store.
  */
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { vi } from 'vitest';
 import { createApp } from '../../server/app.js';
 import { CoinGeckoClient } from '../../server/services/coingecko.js';
 import { ImageProxyService } from '../../server/services/image-proxy.js';
 import { MemoryShareStore } from '../../server/services/share-store.js';
 import { SlapFaceClient, type FetchLike } from '../api/index.js';
+import type { FileSink } from '../context.js';
+import { createSlapFaceMcpServer } from '../server.js';
 
 export const TEST_BASE_URL = 'https://slapface.test';
 export const SOLANA_CA = 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm';
@@ -209,4 +213,63 @@ export const GIF_SIGNATURE = [0x47, 0x49, 0x46, 0x38];
 
 export function startsWith(bytes: Uint8Array, signature: number[]): boolean {
   return signature.every((b, i) => bytes[i] === b);
+}
+
+export interface McpHarness {
+  mcp: Client;
+  api: TestApi;
+  close: () => Promise<void>;
+}
+
+/** Connects a real MCP SDK client to a SlapFace MCP server over an in-memory transport. */
+export async function connectMcp(
+  options: { files?: FileSink; previewSize?: number } = {},
+): Promise<McpHarness> {
+  const api = createTestApi();
+  const server = createSlapFaceMcpServer({
+    client: api.client,
+    files: options.files,
+    previewSize: options.previewSize ?? 128,
+  });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const mcp = new Client({ name: 'slapface-test', version: '1.0.0' });
+  await Promise.all([server.connect(serverTransport), mcp.connect(clientTransport)]);
+  return {
+    mcp,
+    api,
+    close: async () => {
+      await mcp.close();
+      await server.close();
+    },
+  };
+}
+
+type ToolContent = Array<{ type: string; [key: string]: unknown }>;
+
+/** Splits a sticker tool result into its headline, JSON body and attachments. */
+export function parseToolResult(raw: unknown) {
+  const result = raw as { content?: unknown; isError?: unknown };
+  const content = (result.content ?? []) as ToolContent;
+  const texts = content.filter((c) => c.type === 'text').map((c) => String(c.text));
+  const jsonText = texts.find((t) => t.trimStart().startsWith('{'));
+  return {
+    isError: Boolean(result.isError),
+    texts,
+    headline: texts[0] ?? '',
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- loose JSON for assertions
+    body: (jsonText ? JSON.parse(jsonText) : {}) as Record<string, any>,
+    images: content.filter((c) => c.type === 'image') as unknown as Array<{
+      data: string;
+      mimeType: string;
+    }>,
+    resources: content
+      .filter((c) => c.type === 'resource')
+      .map((c) => c.resource as { uri: string; mimeType?: string; text?: string; blob?: string }),
+  };
+}
+
+/** Text of the first entry of a `readResource` result. */
+export function resourceText(result: { contents: Array<{ text?: unknown } | object> }): string {
+  const first = result.contents[0];
+  return first && 'text' in first ? String(first.text) : '';
 }

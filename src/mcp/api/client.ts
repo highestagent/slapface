@@ -7,6 +7,7 @@ import { SlapFaceLinks } from './links.js';
 import type {
   AutoMoodResponse,
   BotSimulateResponse,
+  BotStatusResponse,
   CoinResponse,
   FlipBattleResponse,
   FloorBattleResponse,
@@ -15,6 +16,7 @@ import type {
   MemecoinMarketsResponse,
   MemecoinResolveResponse,
   NftResponse,
+  PackFormat,
   PresetsResponse,
   QuickStickerParams,
   RaidPackResponse,
@@ -151,8 +153,8 @@ export class SlapFaceClient {
     });
   }
 
-  /** Fetches the bytes behind any GET render URL built by `links` (or returned by the API). */
-  async fetchImage(urlOrPath: string): Promise<BinaryPayload> {
+  /** Downloads the bytes behind any SlapFace GET URL (sticker render, zip pack, OG card). */
+  async download(urlOrPath: string): Promise<BinaryPayload> {
     const absolute = this.links.absolute(urlOrPath);
     if (!absolute.startsWith(`${this.baseUrl}/`)) {
       throw new Error(`Refusing to fetch a non-SlapFace URL: ${absolute}`);
@@ -162,7 +164,20 @@ export class SlapFaceClient {
   }
 
   quickSticker(params: QuickStickerParams, render: RenderParams = {}) {
-    return this.fetchImage(this.links.quick(params, render.format ?? 'png', { size: render.size }));
+    return this.download(this.links.quick(params, render.format ?? 'png', { size: render.size }));
+  }
+
+  /** Zips up to 30 specs (e.g. a custom-mascot raid pack) into a sticker pack. */
+  packZip(
+    specs: Array<StickerSpec | Record<string, unknown>>,
+    options: { name?: string; format?: PackFormat; size?: number } = {},
+  ) {
+    return this.http.postBinary('/api/v1/stickers/pack', {
+      name: options.name ?? 'slapface-pack',
+      format: options.format ?? 'webp',
+      size: options.size ?? 512,
+      stickers: specs,
+    });
   }
 
   // ---- Sharing & bots -----------------------------------------------------------------------
@@ -170,6 +185,10 @@ export class SlapFaceClient {
   /** Stores a spec and returns a short `/m/:id` link with a 1200×630 OG card (14-day TTL). */
   share(spec: StickerSpec | Record<string, unknown>) {
     return this.http.postJson<ShareResponse>('/api/v1/shares', { spec });
+  }
+
+  botStatus() {
+    return this.http.getJson<BotStatusResponse>('/api/v1/bots/status');
   }
 
   /** Runs a Telegram/Discord bot command (e.g. `/raid pepe gif`) without a bot token. */

@@ -151,13 +151,13 @@ describe('SlapFaceClient against the in-process API', () => {
     expect(rendered.contentType).toBe('image/png');
     expect(startsWith(rendered.bytes, PNG_SIGNATURE)).toBe(true);
 
-    const viaUrl = await client.fetchImage(client.links.flip('pepe', 'wif', 'png', { size: 128 }));
+    const viaUrl = await client.download(client.links.flip('pepe', 'wif', 'png', { size: 128 }));
     expect(viaUrl.contentType).toBe('image/png');
 
     const quick = await client.quickSticker({ coin: 'pepe', finish: 'holo' }, { size: 128 });
     expect(startsWith(quick.bytes, PNG_SIGNATURE)).toBe(true);
 
-    await expect(client.fetchImage('https://evil.example/x.png')).rejects.toThrow(/non-SlapFace/);
+    await expect(client.download('https://evil.example/x.png')).rejects.toThrow(/non-SlapFace/);
   });
 
   it('creates share links whose landing page carries the OG card', async () => {
