@@ -16,7 +16,7 @@
       "destination": "/api/index"
     },
     {
-      "source": "/((?!api/|assets/|fonts/|favicon\\.ico).*)",
+      "source": "/((?!api/|assets/|fonts/|favicon\\.ico|favicon\\.svg|favicon-32x32\\.png|apple-touch-icon\\.png).*)",
       "destination": "/index.html"
     }
   ],
