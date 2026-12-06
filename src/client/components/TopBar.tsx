@@ -65,7 +65,7 @@ export const TopBar = memo(function TopBar({
     return () => window.removeEventListener('mousedown', handleClick);
   }, [menuOpen]);
 
-  const modeLabel = health ? `${health.coingecko.mode.toUpperCase()} LIVE` : 'SYNCING';
+  const statusLabel = health?.coingecko.connected ? 'LIVE' : 'SYNCING';
 
   return (
     <header className="play-topbar">
@@ -98,9 +98,9 @@ export const TopBar = memo(function TopBar({
           maxLength={80}
         />
 
-        <span className="live-chip" title="Live CoinGecko backend connection">
+        <span className="live-chip" title="Live CoinGecko data connection">
           <span className="live-dot" />
-          {modeLabel}
+          {statusLabel}
         </span>
       </div>
 

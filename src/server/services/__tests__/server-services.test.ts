@@ -71,17 +71,19 @@ describe('ImageProxyService URL allowlist', () => {
 });
 
 describe('CoinGeckoClient', () => {
-  it('sends Demo header and auto-switches to Pro on error code 10010', async () => {
+  it('sends Pro header by default and auto-switches to Demo on error code 10011', async () => {
     const seenRequests: Array<{ url: string; headers: Record<string, string> }> = [];
     const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const headers = (init?.headers ?? {}) as Record<string, string>;
       seenRequests.push({ url, headers });
 
-      if (url.startsWith('https://api.coingecko.com')) {
+      if (url.startsWith('https://pro-api.coingecko.com')) {
         return new Response(
-          JSON.stringify({ status: { error_code: 10010, error_message: 'Use Pro URL' } }),
-          { status: 401, headers: { 'content-type': 'application/json' } },
+          JSON.stringify({
+            status: { error_code: 10011, error_message: 'Use Demo api.coingecko.com' },
+          }),
+          { status: 400, headers: { 'content-type': 'application/json' } },
         );
       }
 
@@ -93,30 +95,29 @@ describe('CoinGeckoClient', () => {
 
     const client = new CoinGeckoClient({
       apiKey: 'CG-TEST-FAKE-KEY',
-      plan: 'auto',
       fetchImpl: mockFetch as unknown as typeof fetch,
     });
 
     const ping = await client.ping();
     expect(ping.ok).toBe(true);
-    expect(ping.mode).toBe('pro');
+    expect(ping.mode).toBe('demo');
     expect(seenRequests).toHaveLength(2);
-    expect(seenRequests[0]?.headers['x-cg-demo-api-key']).toBe('CG-TEST-FAKE-KEY');
-    expect(seenRequests[1]?.url).toContain('pro-api.coingecko.com');
-    expect(seenRequests[1]?.headers['x-cg-pro-api-key']).toBe('CG-TEST-FAKE-KEY');
+    expect(seenRequests[0]?.headers['x-cg-pro-api-key']).toBe('CG-TEST-FAKE-KEY');
+    expect(seenRequests[1]?.url).toContain('api.coingecko.com');
+    expect(seenRequests[1]?.headers['x-cg-demo-api-key']).toBe('CG-TEST-FAKE-KEY');
   });
 
-  it('handles concurrent Demo-to-Pro auto-switches without failing in-flight siblings', async () => {
+  it('handles concurrent Pro-to-Demo auto-switches without failing in-flight siblings', async () => {
     const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       await new Promise((r) => setTimeout(r, 10));
 
-      if (url.startsWith('https://api.coingecko.com')) {
+      if (url.startsWith('https://pro-api.coingecko.com')) {
         return new Response(
           JSON.stringify({
-            error_code: 10010,
+            error_code: 10011,
             error_message:
-              'If you are using Pro API key, please change your root URL from api.coingecko.com to pro-api.coingecko.com',
+              'If you are using Demo API key, please change your root URL from pro-api.coingecko.com to api.coingecko.com',
           }),
           { status: 400, headers: { 'content-type': 'application/json' } },
         );
@@ -136,8 +137,7 @@ describe('CoinGeckoClient', () => {
     });
 
     const client = new CoinGeckoClient({
-      apiKey: 'CG-TEST-PRO-KEY',
-      plan: 'auto',
+      apiKey: 'CG-TEST-DEMO-KEY',
       fetchImpl: mockFetch as unknown as typeof fetch,
     });
 
@@ -148,7 +148,7 @@ describe('CoinGeckoClient', () => {
 
     expect(ping.ok).toBe(true);
     expect(markets[0]?.id).toBe('bitcoin');
-    expect(client.getActiveMode()).toBe('pro');
+    expect(client.getActiveMode()).toBe('demo');
   });
 
   it('falls back to curated live NFT details if /nfts/markets requires a higher plan', async () => {
@@ -182,7 +182,6 @@ describe('CoinGeckoClient', () => {
     });
 
     const client = new CoinGeckoClient({
-      plan: 'keyless',
       fetchImpl: mockFetch as unknown as typeof fetch,
     });
 
@@ -204,7 +203,6 @@ describe('CoinGeckoClient', () => {
     });
 
     const client = new CoinGeckoClient({
-      plan: 'keyless',
       fetchImpl: mockFetch as unknown as typeof fetch,
     });
 

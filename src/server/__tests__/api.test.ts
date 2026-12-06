@@ -190,7 +190,6 @@ function buildTestApp() {
   const mockFetch = createMockFetch();
   const coingecko = new CoinGeckoClient({
     apiKey: 'CG-MOCK-KEY',
-    plan: 'demo',
     fetchImpl: mockFetch as unknown as typeof fetch,
   });
   const imageProxy = new ImageProxyService({
@@ -206,7 +205,8 @@ describe('GeckoStamp REST API (/api/v1)', () => {
     expect(healthRes.status).toBe(200);
     const healthJson = await healthRes.json();
     expect(healthJson.status).toBe('ok');
-    expect(healthJson.coingecko.mode).toBe('demo');
+    expect(healthJson.coingecko.connected).toBe(true);
+    expect(healthJson.coingecko.mode).toBeUndefined();
     expect(JSON.stringify(healthJson)).not.toContain('CG-MOCK-KEY');
 
     const presetsRes = await app.request('/api/v1/stickers/presets');

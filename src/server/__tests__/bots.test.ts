@@ -78,7 +78,6 @@ describe('Telegram & Discord Bot Distribution APIs (/api/v1/bots)', () => {
     const cgFetch = createMockCoinGeckoFetch();
     const app = createApp({
       coingecko: new CoinGeckoClient({
-        plan: 'keyless',
         fetchImpl: cgFetch as unknown as typeof fetch,
       }),
       imageProxy: new ImageProxyService({ fetchImpl: cgFetch as unknown as typeof fetch }),
@@ -155,7 +154,6 @@ describe('Telegram & Discord Bot Distribution APIs (/api/v1/bots)', () => {
     const cgFetch = createMockCoinGeckoFetch();
     const app = createApp({
       coingecko: new CoinGeckoClient({
-        plan: 'keyless',
         fetchImpl: cgFetch as unknown as typeof fetch,
       }),
       imageProxy: new ImageProxyService({ fetchImpl: cgFetch as unknown as typeof fetch }),

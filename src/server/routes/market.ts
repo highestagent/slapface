@@ -20,7 +20,6 @@ export function createMarketRoutes(coingecko: CoinGeckoClient, imageProxy: Image
       status: 'ok',
       service: 'geckostamp',
       coingecko: {
-        mode: coingecko.getActiveMode(),
         connected: pingOk,
         geckoSays,
       },

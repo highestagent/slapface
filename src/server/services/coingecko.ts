@@ -7,7 +7,6 @@ import type {
 } from '../../shared/sticker';
 import { TtlCache, type CacheStats } from './cache';
 
-export type CoinGeckoPlan = 'auto' | 'demo' | 'pro' | 'keyless';
 export type ActiveCoinGeckoMode = 'demo' | 'pro' | 'keyless';
 
 export class CoinGeckoApiError extends Error {
@@ -26,7 +25,6 @@ export class CoinGeckoApiError extends Error {
 
 export interface CoinGeckoClientOptions {
   apiKey?: string;
-  plan?: CoinGeckoPlan;
   fetchImpl?: typeof fetch;
   cache?: TtlCache;
 }
@@ -152,7 +150,6 @@ function parseCgErrorCode(body: unknown): { code?: number; message?: string } {
 
 export class CoinGeckoClient {
   private readonly apiKey: string | undefined;
-  private readonly configuredPlan: CoinGeckoPlan;
   private activeMode: ActiveCoinGeckoMode;
   private readonly fetchImpl: typeof fetch;
   private readonly cache: TtlCache;
@@ -161,17 +158,9 @@ export class CoinGeckoClient {
     const trimmedKey = options.apiKey?.trim();
     this.apiKey =
       trimmedKey && trimmedKey !== 'your_coingecko_api_key_here' ? trimmedKey : undefined;
-    this.configuredPlan = options.plan ?? 'auto';
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.cache = options.cache ?? new TtlCache(600);
-
-    if (!this.apiKey || this.configuredPlan === 'keyless') {
-      this.activeMode = 'keyless';
-    } else if (this.configuredPlan === 'pro') {
-      this.activeMode = 'pro';
-    } else {
-      this.activeMode = 'demo';
-    }
+    this.activeMode = this.apiKey ? 'pro' : 'keyless';
   }
 
   getActiveMode(): ActiveCoinGeckoMode {
@@ -256,23 +245,23 @@ export class CoinGeckoClient {
     const parsed = parseCgErrorCode(errorBody);
     const msgLower = parsed.message?.toLowerCase() ?? '';
 
-    // Automatic Demo <-> Pro plan switching when COINGECKO_API_PLAN=auto,
+    // Automatic Pro <-> Demo endpoint fallback if key belongs to the other CoinGecko host,
     // safe even when multiple startup requests race concurrently.
-    if (allowModeSwitch && this.configuredPlan === 'auto' && this.apiKey) {
-      const needsPro =
-        requestMode === 'demo' &&
-        (parsed.code === 10010 || msgLower.includes('pro-api.coingecko.com'));
-      if (needsPro) {
-        this.activeMode = 'pro';
-        return this.requestJson<T>(path, query, false);
-      }
-
+    if (allowModeSwitch && this.apiKey) {
       const needsDemo =
         requestMode === 'pro' &&
         (parsed.code === 10011 ||
           (msgLower.includes('demo') && msgLower.includes('api.coingecko.com')));
       if (needsDemo) {
         this.activeMode = 'demo';
+        return this.requestJson<T>(path, query, false);
+      }
+
+      const needsPro =
+        requestMode === 'demo' &&
+        (parsed.code === 10010 || msgLower.includes('pro-api.coingecko.com'));
+      if (needsPro) {
+        this.activeMode = 'pro';
         return this.requestJson<T>(path, query, false);
       }
     }
@@ -550,15 +539,6 @@ export class CoinGeckoClient {
     const order: NftMarketsOrder = params.order ?? 'market_cap_usd_desc';
     const perPage = Math.min(250, Math.max(1, params.perPage ?? 24));
     const page = Math.max(1, params.page ?? 1);
-
-    // Ensure auto mode resolves demo vs pro before hitting Pro-only /nfts/markets
-    if (this.configuredPlan === 'auto' && this.activeMode === 'demo' && this.apiKey) {
-      try {
-        await this.ping();
-      } catch {
-        // continue to normal handling below
-      }
-    }
 
     const cacheKey = `nfts-markets:${this.activeMode}:${assetPlatformId ?? 'all'}:${order}:${perPage}:${page}`;
 

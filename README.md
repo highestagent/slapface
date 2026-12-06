@@ -16,7 +16,7 @@ GeckoStamp pairs a tactile, gamified sticker desk with a clean, composable HTTP 
 - **Organic Die-Cut Vinyl Contours & Playful Shells** — Render freeform stickers with automatic thick rounded white vinyl die-cut borders (`freeform`), or pick from 10 geometries (`cloud-puff`, `scalloped-seal`, `starburst`, `heart`, `speech-bubble`, `ticket-stub`, `pill`, `die-cut-card`, `squircle`, `circle-seal`), 10 pastel/pro palettes, and 5 finishes (`vinyl`, `gloss`, `holo`, `matte`, `outline`).
 - **One-Click Share & Chat-Ready Packs** — Copy a crisp `512×512` transparent PNG straight to your clipboard, open an X share intent with live floor context, or export up to 30 stickers as a `.zip` pack (`WebP`, `PNG`, `SVG`, or `all` + `pack.json`).
 - **Pixel-Matched Vector & Raster Pipeline** — One deterministic SVG renderer drives both the live browser desk and server-side `@resvg/resvg-js` + `sharp` exports using bundled OFL fonts (`Fredoka`, `Nunito`, `Plus Jakarta Sans`, `Space Grotesk`, `JetBrains Mono`) and Base64-inlined CoinGecko CDN artwork.
-- **Automatic Demo / Pro / Keyless Auth** — Keep your CoinGecko API key private on the server in `.env`. In `auto` mode, GeckoStamp automatically handles Demo and Pro keys or runs cleanly in Keyless mode when no key is configured.
+- **Automatic CoinGecko Key Auth** — Keep your CoinGecko API key private on the server in `COINGECKO_API_KEY` (`.env` locally or Vercel Environment Variables). GeckoStamp automatically routes requests to the right CoinGecko endpoint or runs in Keyless mode when no key is configured.
 
 ---
 
@@ -38,7 +38,6 @@ Edit `.env` to add your CoinGecko API key (optional—leave blank for Keyless mo
 
 ```env
 COINGECKO_API_KEY=your_coingecko_api_key_here
-COINGECKO_API_PLAN=auto
 PORT=3001
 ```
 
@@ -66,8 +65,7 @@ GeckoStamp ships with a Node.js Vercel Serverless entrypoint ([api/index.ts](./a
 
 1. Import the repository in Vercel (Node.js `22.x` is pinned via `engines` in `package.json`).
 2. Add Environment Variables in **Project Settings → Environment Variables**:
-   - `COINGECKO_API_KEY` — your CoinGecko Demo or Pro API key
-   - `COINGECKO_API_PLAN` — `pro`, `demo`, `auto`, or `keyless` (set `pro` or `demo` explicitly to skip cold-start auto-detection)
+   - `COINGECKO_API_KEY` — your CoinGecko API key
    - _(Optional for bots)_ `PUBLIC_BASE_URL` (auto-detected from `VERCEL_PROJECT_PRODUCTION_URL` / `VERCEL_URL` if omitted), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_OWNER_USER_ID`, `TELEGRAM_WEBHOOK_SECRET`, `DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN`
 3. Deploy — then optionally point your Telegram webhook to `https://<your-domain>/api/v1/bots/telegram/webhook` and Discord Interactions Endpoint to `https://<your-domain>/api/v1/bots/discord/interactions`.
 
@@ -79,7 +77,7 @@ GeckoStamp ships with a Node.js Vercel Serverless entrypoint ([api/index.ts](./a
 
 | Method | Endpoint                                            | Description                                                                |
 | ------ | --------------------------------------------------- | -------------------------------------------------------------------------- |
-| `GET`  | `/api/v1/health`                                    | Service status, active CoinGecko plan mode, and cache stats                |
+| `GET`  | `/api/v1/health`                                    | Service status, CoinGecko connection status, and cache stats               |
 | `GET`  | `/api/v1/search?q=pudgy`                            | Unified search across coins, NFTs, categories, and exchanges               |
 | `GET`  | `/api/v1/coins/markets`                             | Top or specific coins (`ids`, `vs_currency`, `per_page`, `sparkline`)      |
 | `GET`  | `/api/v1/coins/:id`                                 | Detailed coin profile, logo, price, 24h/7d delta, and sparkline            |

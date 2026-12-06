@@ -23,7 +23,6 @@ export function createApp(deps: AppDependencies = {}) {
     deps.coingecko ??
     new CoinGeckoClient({
       apiKey: process.env.COINGECKO_API_KEY,
-      plan: (process.env.COINGECKO_API_PLAN as 'auto' | 'demo' | 'pro' | 'keyless') || 'auto',
     });
   const imageProxy = deps.imageProxy ?? new ImageProxyService();
 

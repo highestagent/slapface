@@ -13,7 +13,6 @@ import type {
 export interface ApiHealthResponse {
   status: string;
   coingecko: {
-    mode: 'demo' | 'pro' | 'keyless';
     connected: boolean;
     geckoSays?: string;
   };
