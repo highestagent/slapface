@@ -269,8 +269,7 @@
 
 .mobile-sheet-head,
 .mobile-sheet-backdrop,
-.mobile-bottom-nav,
-.mobile-only-export-item {
+.mobile-bottom-nav {
   display: none;
 }
 
@@ -1774,14 +1773,6 @@
   .play-topbar-right {
     gap: 6px;
     flex-shrink: 0;
-  }
-
-  .topbar-api-btn {
-    display: none;
-  }
-
-  .mobile-only-export-item {
-    display: flex;
   }
 
   .hide-mobile-label {

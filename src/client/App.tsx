@@ -17,7 +17,6 @@ import {
 } from './lib/api';
 import { useStudioStore, type BoxTab, type DragDropPayload } from './state/useStudioStore';
 
-const ApiModal = lazy(() => import('./components/ApiModal').then((m) => ({ default: m.ApiModal })));
 const BotDeployModal = lazy(() =>
   import('./components/BotDeployModal').then((m) => ({ default: m.BotDeployModal })),
 );
@@ -34,7 +33,6 @@ const MOBILE_NAV_ITEMS: Array<{ id: BoxTab; label: string; icon: typeof Crown }>
 export function App() {
   const studio = useStudioStore();
   const [exporting, setExporting] = useState(false);
-  const [apiModalOpen, setApiModalOpen] = useState(false);
   const [botModalTab, setBotModalTab] = useState<'telegram' | 'discord' | 'test' | null>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
@@ -191,8 +189,7 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        if (apiModalOpen) setApiModalOpen(false);
-        else if (botModalTab) setBotModalTab(null);
+        if (botModalTab) setBotModalTab(null);
         else if (mobileDrawerOpen) setMobileDrawerOpen(false);
         else {
           studio.setSelectedLayerIds([]);
@@ -247,7 +244,7 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [apiModalOpen, botModalTab, handleExport, mobileDrawerOpen, studio]);
+  }, [botModalTab, handleExport, mobileDrawerOpen, studio]);
 
   return (
     <div className="desk-root">
@@ -269,10 +266,6 @@ export function App() {
         onOpenBots={(tab = 'telegram') => {
           setMobileDrawerOpen(false);
           setBotModalTab(tab);
-        }}
-        onOpenApi={() => {
-          setMobileDrawerOpen(false);
-          setApiModalOpen(true);
         }}
         onExport={handleExport}
         onCopyPng={() => void handleCopyPng()}
@@ -403,8 +396,6 @@ export function App() {
       </nav>
 
       <Suspense fallback={null}>
-        {apiModalOpen && <ApiModal spec={studio.spec} onClose={() => setApiModalOpen(false)} />}
-
         {botModalTab && (
           <BotDeployModal
             packName={studio.packName}

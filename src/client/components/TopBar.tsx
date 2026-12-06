@@ -3,7 +3,6 @@ import {
   Bot,
   ChevronDown,
   ClipboardCopy,
-  Code2,
   Dices,
   Download,
   Film,
@@ -26,7 +25,6 @@ interface TopBarProps {
   onOpenSheet: () => void;
   onSurpriseMe: () => void;
   onOpenBots: (tab?: 'telegram' | 'discord' | 'test') => void;
-  onOpenApi: () => void;
   onExport: (format: ExportFormat) => void;
   onCopyPng: () => void;
   onCopyRemixUrl: () => void;
@@ -44,7 +42,6 @@ export const TopBar = memo(function TopBar({
   onOpenSheet,
   onSurpriseMe,
   onOpenBots,
-  onOpenApi,
   onExport,
   onCopyPng,
   onCopyRemixUrl,
@@ -130,16 +127,6 @@ export const TopBar = memo(function TopBar({
         >
           <Bot size={15} aria-hidden="true" />
           <span className="hide-mobile-label">Bots</span>
-        </button>
-
-        <button
-          type="button"
-          className="toy-btn topbar-api-btn"
-          onClick={onOpenApi}
-          aria-label="API and Embed code"
-        >
-          <Code2 size={15} aria-hidden="true" />
-          <span className="hide-mobile-label">API</span>
         </button>
 
         <div className="export-menu-wrap" ref={menuRef}>
@@ -314,24 +301,6 @@ export const TopBar = memo(function TopBar({
                   </div>
                 </div>
                 <span className="export-item-tag">TG</span>
-              </button>
-
-              <button
-                type="button"
-                className="export-item mobile-only-export-item"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onOpenApi();
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Code2 size={16} aria-hidden="true" />
-                  <div>
-                    <div className="export-item-title">API &amp; Live Embed Code</div>
-                    <div className="export-item-sub">Quick URL, cURL &amp; TypeScript SDK</div>
-                  </div>
-                </div>
-                <span className="export-item-tag">API</span>
               </button>
 
               <button
