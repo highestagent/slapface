@@ -12,6 +12,7 @@ import {
 import type { CoinGeckoClient } from '../services/coingecko.js';
 import type { ImageProxyService } from '../services/image-proxy.js';
 import { renderOgCardPng } from '../services/og-card.js';
+import { resolvePublicOrigin } from '../services/public-origin.js';
 import {
   ShareRateLimiter,
   ShareStoreError,
@@ -23,26 +24,6 @@ import { resolveStickerSources } from '../services/source-resolver.js';
 const createShareSchema = z.object({
   spec: stickerSpecSchema,
 });
-
-function getPublicOrigin(reqUrl: string): string {
-  const configured = (process.env.PUBLIC_BASE_URL ?? '').trim();
-  if (configured) return configured.replace(/\/+$/, '');
-  const vercelHost = (
-    process.env.VERCEL_PROJECT_PRODUCTION_URL ||
-    process.env.VERCEL_URL ||
-    ''
-  ).trim();
-  if (vercelHost) {
-    return vercelHost.startsWith('http')
-      ? vercelHost.replace(/\/+$/, '')
-      : `https://${vercelHost.replace(/\/+$/, '')}`;
-  }
-  try {
-    return new URL(reqUrl).origin;
-  } catch {
-    return 'http://localhost:3001';
-  }
-}
 
 function getClientIp(headers: Headers): string {
   const fwd = headers.get('x-forwarded-for');
@@ -126,7 +107,7 @@ export function createShareApiRoutes(
     const body = await c.req.json();
     const { spec } = createShareSchema.parse(body);
     const record = await store.save(spec);
-    const origin = getPublicOrigin(c.req.url);
+    const origin = resolvePublicOrigin(c.req.url);
 
     return c.json(
       {
@@ -308,7 +289,7 @@ export function createShareLandingRoutes(store: ShareStore) {
 
   router.get('/m/:id', async (c) => {
     const id = c.req.param('id').trim();
-    const origin = getPublicOrigin(c.req.url);
+    const origin = resolvePublicOrigin(c.req.url);
 
     if (!isValidShareId(id)) {
       return c.redirect('/', 302);
@@ -340,7 +321,7 @@ export function createShareLandingRoutes(store: ShareStore) {
 
   router.get('/nft/:nftId', (c) => {
     const nftId = c.req.param('nftId').trim();
-    const origin = getPublicOrigin(c.req.url);
+    const origin = resolvePublicOrigin(c.req.url);
     const label = nftId.replace(/-/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
     const html = buildShareHtmlPage({
       title: `${label} Live Meme Sticker`,
@@ -356,7 +337,7 @@ export function createShareLandingRoutes(store: ShareStore) {
   router.get('/vs/:left/:right', (c) => {
     const left = c.req.param('left').trim();
     const right = c.req.param('right').trim();
-    const origin = getPublicOrigin(c.req.url);
+    const origin = resolvePublicOrigin(c.req.url);
     const leftName = left.replace(/-/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
     const rightName = right.replace(/-/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
     const html = buildShareHtmlPage({
@@ -372,7 +353,7 @@ export function createShareLandingRoutes(store: ShareStore) {
 
   router.get('/coin/:query', (c) => {
     const query = c.req.param('query').trim();
-    const origin = getPublicOrigin(c.req.url);
+    const origin = resolvePublicOrigin(c.req.url);
     const display =
       query.length > 18 ? `${query.slice(0, 8)}…${query.slice(-4)}` : `$${query.toUpperCase()}`;
     const html = buildShareHtmlPage({
@@ -389,7 +370,7 @@ export function createShareLandingRoutes(store: ShareStore) {
   router.get('/flip/:left/:right', (c) => {
     const left = c.req.param('left').trim();
     const right = c.req.param('right').trim();
-    const origin = getPublicOrigin(c.req.url);
+    const origin = resolvePublicOrigin(c.req.url);
     const leftLabel = left.length > 14 ? `${left.slice(0, 6)}…` : `$${left.toUpperCase()}`;
     const rightLabel = right.length > 14 ? `${right.slice(0, 6)}…` : `$${right.toUpperCase()}`;
     const html = buildShareHtmlPage({

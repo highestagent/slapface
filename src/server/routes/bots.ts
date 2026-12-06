@@ -25,6 +25,7 @@ import {
   verifyDiscordSignature,
 } from '../services/discord.js';
 import type { ImageProxyService } from '../services/image-proxy.js';
+import { resolvePublicOrigin } from '../services/public-origin.js';
 import { renderStickerOutput } from '../services/rasterizer.js';
 import { resolveStickerSources } from '../services/source-resolver.js';
 import { TelegramBotService, parseTelegramCommand } from '../services/telegram.js';
@@ -81,28 +82,6 @@ async function resolveNftByQuery(
       }
     }
     throw err;
-  }
-}
-
-function getBaseOrigin(reqUrl: string, configuredBase?: string): string {
-  if (configuredBase && configuredBase.trim()) {
-    return configuredBase.trim().replace(/\/+$/, '');
-  }
-  const vercelHost = (
-    process.env.VERCEL_PROJECT_PRODUCTION_URL ||
-    process.env.VERCEL_URL ||
-    ''
-  ).trim();
-  if (vercelHost) {
-    return vercelHost.startsWith('http')
-      ? vercelHost.replace(/\/+$/, '')
-      : `https://${vercelHost.replace(/\/+$/, '')}`;
-  }
-  try {
-    const parsed = new URL(reqUrl);
-    return parsed.origin;
-  } catch {
-    return 'http://localhost:3001';
   }
 }
 
@@ -165,7 +144,7 @@ export function createBotRoutes(
   const configuredPublicBase = config.publicBaseUrl ?? process.env.PUBLIC_BASE_URL;
 
   router.get('/bots/status', async (c) => {
-    const origin = getBaseOrigin(c.req.url, configuredPublicBase);
+    const origin = resolvePublicOrigin(c.req.url, configuredPublicBase);
     let botUsername = telegram.getStatus().botUsername;
     if (telegram.isConfigured() && !botUsername) {
       botUsername = await telegram.getBotUsername().catch(() => null);
@@ -274,7 +253,7 @@ export function createBotRoutes(
       return c.json({ ok: true, handled: false });
     }
 
-    const origin = getBaseOrigin(c.req.url, configuredPublicBase);
+    const origin = resolvePublicOrigin(c.req.url, configuredPublicBase);
 
     if (cmd.kind === 'help') {
       await telegram.sendMessage(
@@ -538,7 +517,7 @@ export function createBotRoutes(
       return c.json({ type: 4, data: { content: 'Unsupported interaction type.' } });
     }
 
-    const origin = getBaseOrigin(c.req.url, configuredPublicBase);
+    const origin = resolvePublicOrigin(c.req.url, configuredPublicBase);
     const opts = new Map((interaction.data.options ?? []).map((opt) => [opt.name, opt.value]));
     const cmdName = interaction.data.name.toLowerCase();
 
@@ -709,7 +688,7 @@ export function createBotRoutes(
       });
     }
 
-    const origin = getBaseOrigin(c.req.url, configuredPublicBase);
+    const origin = resolvePublicOrigin(c.req.url, configuredPublicBase);
 
     if (parsed.kind === 'meme') {
       const nft = await resolveNftByQuery(coingecko, parsed.query);
