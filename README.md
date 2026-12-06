@@ -1,8 +1,8 @@
-# GeckoStamp
+# SlapFace
 
 **Playful drag-and-drop NFT meme sticker desk and composable REST API powered by the CoinGecko API.**
 
-GeckoStamp pairs a tactile, gamified sticker desk with a clean, composable HTTP and TypeScript API so you can turn live CoinGecko NFTs, coins, floor prices, 24h deltas, 7-day sparklines, trending collections, global stats (including Fear & Greed), and GeckoTerminal onchain pools into viral `512×512` transparent **WebP**, **PNG**, **SVG**, and **ZIP sticker packs** for Telegram, WhatsApp, Discord, and X.
+SlapFace pairs a tactile, gamified sticker desk with a clean, composable HTTP and TypeScript API so you can turn live CoinGecko NFTs, coins, floor prices, 24h deltas, 7-day sparklines, trending collections, global stats (including Fear & Greed), and GeckoTerminal onchain pools into viral `512×512` transparent **WebP**, **PNG**, **SVG**, and **ZIP sticker packs** for Telegram, WhatsApp, Discord, and X.
 
 ---
 
@@ -16,7 +16,7 @@ GeckoStamp pairs a tactile, gamified sticker desk with a clean, composable HTTP 
 - **Organic Die-Cut Vinyl Contours & Playful Shells** — Render freeform stickers with automatic thick rounded white vinyl die-cut borders (`freeform`), or pick from 10 geometries (`cloud-puff`, `scalloped-seal`, `starburst`, `heart`, `speech-bubble`, `ticket-stub`, `pill`, `die-cut-card`, `squircle`, `circle-seal`), 10 pastel/pro palettes, and 5 finishes (`vinyl`, `gloss`, `holo`, `matte`, `outline`).
 - **One-Click Share & Chat-Ready Packs** — Copy a crisp `512×512` transparent PNG straight to your clipboard, open an X share intent with live floor context, or export up to 30 stickers as a `.zip` pack (`WebP`, `PNG`, `SVG`, or `all` + `pack.json`).
 - **Pixel-Matched Vector & Raster Pipeline** — One deterministic SVG renderer drives both the live browser desk and server-side `@resvg/resvg-js` + `sharp` exports using bundled OFL fonts (`Fredoka`, `Nunito`, `Plus Jakarta Sans`, `Space Grotesk`, `JetBrains Mono`) and Base64-inlined CoinGecko CDN artwork.
-- **Automatic CoinGecko Key Auth** — Keep your CoinGecko API key private on the server in `COINGECKO_API_KEY` (`.env` locally or Vercel Environment Variables). GeckoStamp automatically routes requests to the right CoinGecko endpoint or runs in Keyless mode when no key is configured.
+- **Automatic CoinGecko Key Auth** — Keep your CoinGecko API key private on the server in `COINGECKO_API_KEY` (`.env` locally or Vercel Environment Variables). SlapFace automatically routes requests to the right CoinGecko endpoint or runs in Keyless mode when no key is configured.
 
 ---
 
@@ -61,7 +61,7 @@ Serves both the REST API and the production Sticker Desk UI on `http://localhost
 
 ### Deploy to Vercel
 
-GeckoStamp ships with a Node.js Vercel Serverless entrypoint ([api/index.ts](./api/index.ts)) and [vercel.json](./vercel.json) preconfigured to serve the Vite frontend from Vercel's CDN, bundle the OFL `.ttf` fonts (`assets/fonts/**`) for server-side PNG/WebP/GIF rasterization, and cache CoinGecko API responses at the Edge (`s-maxage` + `stale-while-revalidate`).
+SlapFace ships with a Node.js Vercel Serverless entrypoint ([api/index.ts](./api/index.ts)) and [vercel.json](./vercel.json) preconfigured to serve the Vite frontend from Vercel's CDN, bundle the OFL `.ttf` fonts (`assets/fonts/**`) for server-side PNG/WebP/GIF rasterization, and cache CoinGecko API responses at the Edge (`s-maxage` + `stale-while-revalidate`).
 
 1. Import the repository in Vercel (Node.js `22.x` is pinned via `engines` in `package.json`).
 2. Add Environment Variables in **Project Settings → Environment Variables**:

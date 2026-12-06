@@ -249,7 +249,7 @@ export const packExportRequestSchema = z.object({
     .min(1)
     .max(60)
     .regex(/^[a-zA-Z0-9 _-]+$/)
-    .default('geckostamp-pack'),
+    .default('slapface-pack'),
   format: z.enum(['webp', 'png', 'svg', 'all']).default('webp'),
   size: z.number().int().min(128).max(1024).default(512),
   stickers: z.array(stickerSpecSchema).min(1).max(30),

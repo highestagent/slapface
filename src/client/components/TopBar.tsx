@@ -72,21 +72,9 @@ export const TopBar = memo(function TopBar({
       <div className="play-topbar-left">
         <div className="sticker-brand">
           <div className="sticker-brand-badge" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-              <circle cx="12" cy="12" r="9.5" fill="#4ADE80" stroke="#23202A" strokeWidth="2.2" />
-              <circle cx="9" cy="10.5" r="1.7" fill="#23202A" />
-              <circle cx="15" cy="10.5" r="1.7" fill="#23202A" />
-              <circle cx="6.8" cy="13" r="1.5" fill="#FF8FAB" />
-              <circle cx="17.2" cy="13" r="1.5" fill="#FF8FAB" />
-              <path
-                d="M9.5 14.5 Q12 17.2 14.5 14.5"
-                stroke="#23202A"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-            </svg>
+            <img src="/favicon.svg" alt="" width={22} height={22} />
           </div>
-          <span className="sticker-brand-text">GeckoStamp</span>
+          <span className="sticker-brand-text">SlapFace</span>
         </div>
 
         <input

@@ -134,7 +134,7 @@ export function createApp(deps: AppDependencies = {}) {
       return c.html(html);
     }
 
-    return c.text('GeckoStamp API server running. Start Vite dev server for the Studio UI.', 404);
+    return c.text('SlapFace API server running. Start Vite dev server for the Studio UI.', 404);
   });
 
   // Serve self-hosted fonts & built client assets locally/self-hosted; on Vercel, CDN serves dist/client directly

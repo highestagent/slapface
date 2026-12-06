@@ -83,7 +83,7 @@ export function App() {
           studio.spec.title
             .toLowerCase()
             .replace(/[^a-z0-9]+/g, '-')
-            .replace(/^-+|-+$/g, '') || 'geckostamp';
+            .replace(/^-+|-+$/g, '') || 'slapface';
         const ext = format === 'awebp' ? 'webp' : format;
         triggerBlobDownload(blob, `${slug}.${ext}`);
         studio.showToast(
@@ -122,7 +122,7 @@ export function App() {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
         studio.showToast('Copied 512×512 PNG — paste right into X, Discord or TG! 🔥');
       } else {
-        triggerBlobDownload(blob, 'geckostamp-meme.png');
+        triggerBlobDownload(blob, 'slapface-meme.png');
         studio.showToast('Downloaded 512×512 PNG meme ✨');
       }
     } catch {
@@ -145,7 +145,7 @@ export function App() {
     const isPublicHost = !window.location.hostname.includes('localhost');
     const remixNote = isPublicHost ? `\nRemix with your NFT: ${remixUrl}` : '';
     const text = encodeURIComponent(
-      `Just cooked "${studio.spec.title}"${floorNote} with GeckoStamp! Paste your meme below 👇${remixNote}`,
+      `Just cooked "${studio.spec.title}"${floorNote} with SlapFace! Paste your meme below 👇${remixNote}`,
     );
     window.open(`https://x.com/intent/tweet?text=${text}`, '_blank', 'noopener,noreferrer');
   }, [handleCopyPng, studio.resolvedSources, studio.spec]);

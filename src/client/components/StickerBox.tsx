@@ -57,7 +57,7 @@ import {
 } from '../lib/api';
 import type { BoxTab, DragDropPayload, PackEntry } from '../state/useStudioStore';
 
-export const DRAG_MIME = 'application/x-geckostamp-payload';
+export const DRAG_MIME = 'application/x-slapface-payload';
 
 interface StickerBoxProps {
   activeTab: BoxTab;
@@ -402,7 +402,7 @@ export const StickerBox = memo(function StickerBox({
         packName
           .trim()
           .replace(/[^a-zA-Z0-9 _-]/g, '')
-          .slice(0, 60) || 'geckostamp-pack';
+          .slice(0, 60) || 'slapface-pack';
       const blob = await exportPackDownload({
         name: safeName,
         format: packFormat,

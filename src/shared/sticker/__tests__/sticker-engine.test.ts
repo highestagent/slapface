@@ -321,8 +321,8 @@ describe('viral X/CT meme mechanics (Auto-Mood, VS Battle, Remix URL)', () => {
     const decoded = decodeRemixToken(token);
     expect(decoded).toEqual(spec);
 
-    const url = buildRemixUrl('https://geckostamp.app/', spec);
-    expect(url.startsWith('https://geckostamp.app/#s=')).toBe(true);
+    const url = buildRemixUrl('https://slapface.app/', spec);
+    expect(url.startsWith('https://slapface.app/#s=')).toBe(true);
     expect(decodeRemixToken(url.split('#')[1]!)).toEqual(spec);
 
     expect(decodeRemixToken('not-valid-base64!!!')).toBeNull();

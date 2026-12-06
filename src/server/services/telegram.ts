@@ -81,7 +81,7 @@ export function parseTelegramCommand(rawText: string): ParsedBotCommand | null {
 }
 
 export function sanitizeTelegramPackSlug(name: string, botUsername: string): string {
-  const cleanBot = botUsername.replace(/[^a-zA-Z0-9_]/g, '').toLowerCase() || 'geckostampbot';
+  const cleanBot = botUsername.replace(/[^a-zA-Z0-9_]/g, '').toLowerCase() || 'slapfacebot';
   const suffix = `_by_${cleanBot}`;
   const maxPrefix = Math.max(4, 64 - suffix.length - 5);
   let base = name
@@ -197,7 +197,7 @@ export class TelegramBotService {
 
     const botUsername = await this.getBotUsername();
     const packName = sanitizeTelegramPackSlug(params.name, botUsername);
-    const title = params.title.trim().slice(0, 64) || 'GeckoStamp Meme Pack';
+    const title = params.title.trim().slice(0, 64) || 'SlapFace Meme Pack';
 
     const form = new FormData();
     form.set('user_id', resolvedUserId);

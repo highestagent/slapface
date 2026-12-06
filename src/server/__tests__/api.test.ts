@@ -198,7 +198,7 @@ function buildTestApp() {
   return createApp({ coingecko, imageProxy });
 }
 
-describe('GeckoStamp REST API (/api/v1)', () => {
+describe('SlapFace REST API (/api/v1)', () => {
   it('returns health without leaking API keys and serves presets', async () => {
     const app = buildTestApp();
     const healthRes = await app.request('/api/v1/health');
@@ -392,7 +392,7 @@ describe('GeckoStamp REST API (/api/v1)', () => {
   });
 
   it('exposes a Web Standard Vercel serverless fetch handler in api/index.ts', async () => {
-    const req = new Request('https://geckostamp.vercel.app/api/v1/stickers/presets');
+    const req = new Request('https://slapface.vercel.app/api/v1/stickers/presets');
     const res = await vercelHandler.fetch(req);
     expect(res.status).toBe(200);
     const json = await res.json();

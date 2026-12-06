@@ -14,7 +14,7 @@ if (!applicationId || !botToken) {
 
 registerDiscordCommands({ applicationId, botToken, guildId })
   .then((res) => {
-    console.log(`Registered ${res.count} GeckoStamp Discord slash commands (${res.scope}).`);
+    console.log(`Registered ${res.count} SlapFace Discord slash commands (${res.scope}).`);
   })
   .catch((err) => {
     console.error(err instanceof Error ? err.message : err);

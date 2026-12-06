@@ -13,5 +13,5 @@ const imageProxy = new ImageProxyService();
 const app = createApp({ coingecko, imageProxy });
 
 serve({ fetch: app.fetch, port }, (info) => {
-  console.log(`GeckoStamp API listening on http://localhost:${info.port}`);
+  console.log(`SlapFace API listening on http://localhost:${info.port}`);
 });

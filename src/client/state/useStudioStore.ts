@@ -55,13 +55,16 @@ export type DragDropPayload =
   | { kind: 'caption'; text: string; color?: string }
   | { kind: 'layer'; layerType: StickerLayer['type']; sourceSpec?: DataSourceSpec };
 
-const PACK_STORAGE_KEY = 'geckostamp.pack.v3';
-const XP_STORAGE_KEY = 'geckostamp.xp.v1';
+const PACK_STORAGE_KEY = 'slapface.pack.v3';
+const LEGACY_PACK_STORAGE_KEY = 'geckostamp.pack.v3';
+const XP_STORAGE_KEY = 'slapface.xp.v1';
+const LEGACY_XP_STORAGE_KEY = 'geckostamp.xp.v1';
 const MAX_HISTORY = 40;
 
 function loadStoredPack(): PackEntry[] {
   try {
-    const raw = localStorage.getItem(PACK_STORAGE_KEY);
+    const raw =
+      localStorage.getItem(PACK_STORAGE_KEY) ?? localStorage.getItem(LEGACY_PACK_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as PackEntry[]) : [];
@@ -72,7 +75,9 @@ function loadStoredPack(): PackEntry[] {
 
 function loadStoredXp(): number {
   try {
-    const raw = Number(localStorage.getItem(XP_STORAGE_KEY));
+    const stored =
+      localStorage.getItem(XP_STORAGE_KEY) ?? localStorage.getItem(LEGACY_XP_STORAGE_KEY);
+    const raw = stored !== null ? Number(stored) : Number.NaN;
     return Number.isFinite(raw) && raw >= 0 ? raw : 30;
   } catch {
     return 30;

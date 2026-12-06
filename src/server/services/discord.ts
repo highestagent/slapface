@@ -12,7 +12,7 @@ export interface DiscordSlashCommandDef {
 }
 
 /**
- * Canonical Discord Application Slash Commands for GeckoStamp.
+ * Canonical Discord Application Slash Commands for SlapFace.
  * Register globally or per-guild using `npm run register:discord`.
  */
 export const DISCORD_SLASH_COMMANDS: DiscordSlashCommandDef[] = [
@@ -123,7 +123,7 @@ export function buildDiscordEmbedResponse(params: DiscordStickerCardParams) {
           description: params.description,
           color: params.colorHex,
           image: { url: params.imageUrl },
-          footer: { text: 'GeckoStamp · Powered by CoinGecko API' },
+          footer: { text: 'SlapFace · Powered by CoinGecko API' },
         },
       ],
       components: [
@@ -133,7 +133,7 @@ export function buildDiscordEmbedResponse(params: DiscordStickerCardParams) {
             {
               type: 2, // BUTTON
               style: 5, // LINK
-              label: 'Remix on GeckoStamp',
+              label: 'Remix on SlapFace',
               url: params.remixUrl,
             },
             {

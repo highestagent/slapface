@@ -58,7 +58,7 @@ describe('Telegram & Discord Bot Distribution APIs (/api/v1/bots)', () => {
       const url = String(input);
       telegramCalls.push({ url, method: init?.method ?? 'GET' });
       if (url.endsWith('/getMe')) {
-        return new Response(JSON.stringify({ ok: true, result: { username: 'GeckoStampBot' } }), {
+        return new Response(JSON.stringify({ ok: true, result: { username: 'SlapFaceBot' } }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
         });
@@ -88,7 +88,7 @@ describe('Telegram & Discord Bot Distribution APIs (/api/v1/bots)', () => {
           webhookSecret: 'super-secret-hook',
           fetchImpl: mockTgFetch as unknown as typeof fetch,
         }),
-        publicBaseUrl: 'https://geckostamp.example',
+        publicBaseUrl: 'https://slapface.example',
       },
     });
 
@@ -112,7 +112,7 @@ describe('Telegram & Discord Bot Distribution APIs (/api/v1/bots)', () => {
     const publishJson = await publishRes.json();
     expect(publishJson.ok).toBe(true);
     expect(publishJson.installUrl).toMatch(
-      /^https:\/\/t\.me\/addstickers\/pudgy_memes_[a-z0-9]+_by_geckostampbot$/,
+      /^https:\/\/t\.me\/addstickers\/pudgy_memes_[a-z0-9]+_by_slapfacebot$/,
     );
     expect(telegramCalls.some((c) => c.url.endsWith('/createNewStickerSet'))).toBe(true);
 
@@ -159,7 +159,7 @@ describe('Telegram & Discord Bot Distribution APIs (/api/v1/bots)', () => {
       imageProxy: new ImageProxyService({ fetchImpl: cgFetch as unknown as typeof fetch }),
       bots: {
         discordPublicKey: rawPublicKeyHex,
-        publicBaseUrl: 'https://geckostamp.example',
+        publicBaseUrl: 'https://slapface.example',
       },
     });
 

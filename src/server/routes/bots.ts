@@ -36,8 +36,8 @@ const NFT_ALIASES: Record<string, string> = {
 };
 
 const telegramPublishSchema = z.object({
-  name: z.string().min(1).max(60).default('geckostamp_pack'),
-  title: z.string().min(1).max(64).default('GeckoStamp Meme Pack'),
+  name: z.string().min(1).max(60).default('slapface_pack'),
+  title: z.string().min(1).max(64).default('SlapFace Meme Pack'),
   userId: z.union([z.string(), z.number()]).optional(),
   emoji: z.string().min(1).max(8).optional(),
   stickers: z.array(stickerSpecSchema).min(1).max(30),
@@ -245,12 +245,12 @@ export function createBotRoutes(
       await telegram.sendMessage(
         chatId,
         [
-          '🦎 GeckoStamp NFT Meme Bot (Powered by CoinGecko)',
+          '🦎 SlapFace NFT Meme Bot (Powered by CoinGecko)',
           '• /meme pudgy — live market-reactive NFT sticker (add "gif" for animated!)',
           '• /vs pudgy bayc — live Floor Battle VS sticker',
           '• /pack milady — publish a 6-sticker Telegram pack!',
         ].join('\n'),
-        [{ text: 'Open GeckoStamp Desk', url: origin }],
+        [{ text: 'Open SlapFace Desk', url: origin }],
       );
       return c.json({ ok: true, handled: true, command: 'help' });
     }
@@ -319,7 +319,7 @@ export function createBotRoutes(
     );
     const published = await telegram.publishStickerPack({
       name: `${nft.id}_memes`,
-      title: `${nft.name} Memes · GeckoStamp`,
+      title: `${nft.name} Memes · SlapFace`,
       userId: senderId,
       stickers: renderedStickers,
     });
@@ -468,7 +468,7 @@ export function createBotRoutes(
       return c.json({
         ok: true,
         kind: 'help',
-        title: 'GeckoStamp Bot Commands',
+        title: 'SlapFace Bot Commands',
         summary: 'Try `/meme pudgy`, `/meme milady gif`, `/vs pudgy bayc`, or `/pack mad-lads`.',
       });
     }

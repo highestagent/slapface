@@ -18,7 +18,7 @@ export function createMarketRoutes(coingecko: CoinGeckoClient, imageProxy: Image
 
     return c.json({
       status: 'ok',
-      service: 'geckostamp',
+      service: 'slapface',
       coingecko: {
         connected: pingOk,
         geckoSays,

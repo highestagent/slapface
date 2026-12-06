@@ -36,7 +36,7 @@ export function BotDeployModal({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Telegram publisher state
-  const [tgTitle, setTgTitle] = useState(`${packName.replace(/-/g, ' ')} · GeckoStamp`);
+  const [tgTitle, setTgTitle] = useState(`${packName.replace(/-/g, ' ')} · SlapFace`);
   const [tgUserId, setTgUserId] = useState('');
   const [publishingTg, setPublishingTg] = useState(false);
   const [publishedPack, setPublishedPack] = useState<TelegramPublishResponse | null>(null);
@@ -72,8 +72,8 @@ export function BotDeployModal({
     setPublishedPack(null);
     try {
       const res = await publishPackToTelegram({
-        name: packName || 'geckostamp_pack',
-        title: tgTitle.trim() || 'GeckoStamp Meme Pack',
+        name: packName || 'slapface_pack',
+        title: tgTitle.trim() || 'SlapFace Meme Pack',
         userId: tgUserId.trim() || undefined,
         stickers: stickersToPublish,
       });

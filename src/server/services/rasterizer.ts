@@ -275,7 +275,7 @@ export async function buildStickerPackZip(options: {
   const manifest = {
     name: options.name,
     generatedAt: new Date().toISOString(),
-    generator: 'GeckoStamp',
+    generator: 'SlapFace',
     attribution: 'Powered by CoinGecko API',
     dimensions: `${options.size}x${options.size}`,
     formats: formatsToInclude,
