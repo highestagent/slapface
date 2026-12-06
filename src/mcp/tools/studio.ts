@@ -58,7 +58,13 @@ const composeShape = {
   border_width: z.number().int().min(0).max(22).optional(),
   caption: z.string().min(1).max(60).optional(),
   stamp: z.string().min(1).max(24).optional().describe('Rubber-stamp text, e.g. "WAGMI".'),
-  doodles: z.array(z.enum(DOODLE_KINDS)).max(3).optional().describe('Up to 3 doodle props.'),
+  doodles: z
+    .array(z.enum(DOODLE_KINDS))
+    .max(3)
+    .optional()
+    .describe(
+      'Up to 3 doodle props. They are large and playful on shape "freeform", tiny on card shapes.',
+    ),
   title: z.string().min(1).max(80).optional(),
   vs_currency: z.string().min(2).max(10).optional().describe('Quote currency (default usd).'),
 };
@@ -115,7 +121,7 @@ export const registerStudioTools: ToolModule = (server, ctx) => {
     {
       title: 'Compose a custom sticker',
       description:
-        'Build a custom data sticker from any coin and/or NFT collection: pick shape, finish (holo, gloss…), palette, data blocks, caption, stamp, doodles and animation. Returns live render URLs that always show current prices.',
+        'Build a custom data sticker from any coin and/or NFT collection: pick shape, finish (holo, gloss…), palette, data blocks, caption, stamp, doodles and animation. Use shape "freeform" for meme-style collages with big doodles and captions. Returns live render URLs that always show current prices.',
       inputSchema: withLocalFields(
         ctx,
         {
