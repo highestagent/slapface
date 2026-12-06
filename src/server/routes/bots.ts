@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import {
-  buildRemixUrl,
   formatSignedPercent,
   generateAutoMoodSticker,
   generateFloorBattleSticker,
@@ -271,7 +270,7 @@ export function createBotRoutes(
       const resolved = await resolveStickerSources(moodResult.spec.sources, coingecko, imageProxy, {
         inlineImages: true,
       });
-      const remixUrl = buildRemixUrl(origin, moodResult.spec);
+      const remixUrl = `${origin}/nft/${encodeURIComponent(nft.id)}`;
 
       if (cmd.animated) {
         const gif = await renderStickerOutput(moodResult.spec, resolved, 'gif', { size: 384 });
@@ -303,7 +302,7 @@ export function createBotRoutes(
         inlineImages: true,
       });
       const webp = await renderStickerOutput(battle.spec, resolved, 'webp', { size: 512 });
-      const remixUrl = buildRemixUrl(origin, battle.spec);
+      const remixUrl = `${origin}/vs/${encodeURIComponent(left.id)}/${encodeURIComponent(right.id)}`;
 
       await telegram.sendSticker(chatId, webp.buffer);
       await telegram.sendMessage(chatId, `⚔️ ${battle.headline} — ${left.name} vs ${right.name}`, [
@@ -399,7 +398,7 @@ export function createBotRoutes(
       const result = generateAutoMoodSticker(nft);
       const format = animated ? 'gif' : 'png';
       const imageUrl = `${origin}/api/v1/stickers/auto-mood/${encodeURIComponent(nft.id)}?format=${format}&size=${animated ? 384 : 512}`;
-      const remixUrl = buildRemixUrl(origin, result.spec);
+      const remixUrl = `${origin}/nft/${encodeURIComponent(nft.id)}`;
 
       return c.json(
         buildDiscordEmbedResponse({
@@ -425,7 +424,7 @@ export function createBotRoutes(
       const battle = generateFloorBattleSticker(left, right);
       const format = animated ? 'gif' : 'png';
       const imageUrl = `${origin}/api/v1/stickers/vs?a=${encodeURIComponent(left.id)}&b=${encodeURIComponent(right.id)}&format=${format}&size=${animated ? 384 : 512}`;
-      const remixUrl = buildRemixUrl(origin, battle.spec);
+      const remixUrl = `${origin}/vs/${encodeURIComponent(left.id)}/${encodeURIComponent(right.id)}`;
 
       return c.json(
         buildDiscordEmbedResponse({
@@ -443,10 +442,9 @@ export function createBotRoutes(
     if (cmdName === 'pack') {
       const nftQuery = String(opts.get('nft') ?? 'pudgy-penguins');
       const nft = await resolveNftByQuery(coingecko, nftQuery);
-      const packSpecs = generateNftMemePack(nft.id, nft.name);
       const previewUrl = `${origin}/api/v1/stickers/auto-mood/${encodeURIComponent(nft.id)}?format=png&size=512`;
       const zipUrl = `${origin}/api/v1/stickers/meme-pack/${encodeURIComponent(nft.id)}?download=zip&format=webp`;
-      const remixUrl = buildRemixUrl(origin, packSpecs[0]!);
+      const remixUrl = `${origin}/nft/${encodeURIComponent(nft.id)}`;
 
       return c.json(
         buildDiscordEmbedResponse({
@@ -495,7 +493,7 @@ export function createBotRoutes(
         title: `${result.mood.emoji} ${nft.name} — ${result.mood.label}`,
         summary: formatFloorLine(nft).replace(/\*\*/g, ''),
         imageUrl: `/api/v1/stickers/auto-mood/${encodeURIComponent(nft.id)}?format=${format}&size=${parsed.animated ? 320 : 512}`,
-        remixUrl: buildRemixUrl(origin, result.spec),
+        remixUrl: `${origin}/nft/${encodeURIComponent(nft.id)}`,
         spec: result.spec,
       });
     }
@@ -512,7 +510,7 @@ export function createBotRoutes(
         title: `⚔️ ${battle.headline} — ${left.name} vs ${right.name}`,
         summary: `${formatFloorLine(left).replace(/\*\*/g, '')}  |  ${formatFloorLine(right).replace(/\*\*/g, '')}`,
         imageUrl: `/api/v1/stickers/vs?a=${encodeURIComponent(left.id)}&b=${encodeURIComponent(right.id)}&format=png&size=512`,
-        remixUrl: buildRemixUrl(origin, battle.spec),
+        remixUrl: `${origin}/vs/${encodeURIComponent(left.id)}/${encodeURIComponent(right.id)}`,
         spec: battle.spec,
       });
     }
@@ -526,7 +524,7 @@ export function createBotRoutes(
       summary: `${formatFloorLine(nft).replace(/\*\*/g, '')} · 6 reaction stickers cooked`,
       imageUrl: `/api/v1/stickers/auto-mood/${encodeURIComponent(nft.id)}?format=png&size=512`,
       downloadUrl: `/api/v1/stickers/meme-pack/${encodeURIComponent(nft.id)}?download=zip&format=webp`,
-      remixUrl: buildRemixUrl(origin, specs[0]!),
+      remixUrl: `${origin}/nft/${encodeURIComponent(nft.id)}`,
       spec: specs[0]!,
     });
   });

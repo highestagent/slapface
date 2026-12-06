@@ -221,7 +221,7 @@ describe('Telegram & Discord Bot Distribution APIs (/api/v1/bots)', () => {
     expect(memeJson.type).toBe(4);
     expect(memeJson.data.embeds[0].title).toContain('VALHALLA PUMP');
     expect(memeJson.data.embeds[0].image.url).toContain('format=gif');
-    expect(memeJson.data.components[0].components[0].url).toContain('#s=');
+    expect(memeJson.data.components[0].components[0].url).toContain('/nft/pudgy-penguins');
 
     // Zero-token Studio bot command simulator
     const simRes = await app.request('/api/v1/bots/simulate', {

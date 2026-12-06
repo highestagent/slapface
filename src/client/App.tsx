@@ -1,7 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Coins, Crown, FolderHeart, Palette, Smile, Sparkles } from 'lucide-react';
 import {
-  buildRemixUrl,
   type ExportFormat,
   type ResolvedCoinData,
   type ResolvedTrendingItem,
@@ -10,6 +9,7 @@ import { StickerBox } from './components/StickerBox';
 import { StickerCanvas } from './components/StickerCanvas';
 import { TopBar } from './components/TopBar';
 import {
+  createShareLink,
   fetchTopCoins,
   fetchTrending,
   renderStickerDownload,
@@ -100,17 +100,49 @@ export function App() {
     [studio],
   );
 
-  const handleCopyRemixUrl = useCallback(async () => {
-    const url = buildRemixUrl(window.location.origin, studio.spec);
+  const resolveShortShareUrl = useCallback(async (): Promise<{
+    url: string;
+    id: string | null;
+  }> => {
     try {
-      await navigator.clipboard.writeText(url);
-      window.history.replaceState(null, '', `#${url.split('#')[1]}`);
-      studio.showToast('Copied Remix Link — send to friends to counter-meme! 🔗');
+      const created = await createShareLink(studio.spec);
+      return { url: created.url, id: created.id };
     } catch {
-      window.location.hash = url.split('#')[1] ?? '';
-      studio.showToast('Remix link saved in address bar — copy URL to share! 🔗');
+      const nfts = studio.spec.sources.filter((s) => s.kind === 'nft');
+      const origin = window.location.origin;
+      if (nfts.length >= 2) {
+        return {
+          url: `${origin}/vs/${encodeURIComponent(nfts[0]!.id)}/${encodeURIComponent(nfts[1]!.id)}`,
+          id: null,
+        };
+      }
+      if (nfts.length === 1) {
+        return {
+          url: `${origin}/nft/${encodeURIComponent(nfts[0]!.id)}`,
+          id: null,
+        };
+      }
+      return { url: origin, id: null };
     }
-  }, [studio]);
+  }, [studio.spec]);
+
+  const handleCopyRemixUrl = useCallback(async () => {
+    setExporting(true);
+    try {
+      const { url, id } = await resolveShortShareUrl();
+      if (id) {
+        window.history.replaceState(null, '', `/?m=${encodeURIComponent(id)}`);
+      }
+      try {
+        await navigator.clipboard.writeText(url);
+        studio.showToast(`Copied short link (${url.replace(/^https?:\/\//, '')}) 🔗`);
+      } catch {
+        studio.showToast(`Short link ready: ${url.replace(/^https?:\/\//, '')} 🔗`);
+      }
+    } finally {
+      setExporting(false);
+    }
+  }, [resolveShortShareUrl, studio]);
 
   const handleCopyPng = useCallback(async () => {
     setExporting(true);
@@ -132,21 +164,34 @@ export function App() {
   }, [handleExport, studio]);
 
   const handleShareX = useCallback(async () => {
-    await handleCopyPng();
+    const isPublicHost = !window.location.hostname.includes('localhost');
+    const [shareResult] = await Promise.all([
+      isPublicHost ? resolveShortShareUrl() : Promise.resolve({ url: '', id: null }),
+      handleCopyPng(),
+    ]);
+
     const nft = studio.spec.sources.find((s) => s.kind === 'nft');
     const resolvedNft = nft ? studio.resolvedSources[nft.sourceId] : undefined;
-    const floorNote =
-      resolvedNft?.kind === 'nft' && resolvedNft.floorPriceNative !== null
-        ? ` (Floor: ${resolvedNft.floorPriceNative.toFixed(2)} ${resolvedNft.nativeCurrencySymbol} live on @coingecko)`
-        : ' powered by @coingecko';
-    const remixUrl = buildRemixUrl(window.location.origin, studio.spec);
-    const isPublicHost = !window.location.hostname.includes('localhost');
-    const remixNote = isPublicHost ? `\nRemix with your NFT: ${remixUrl}` : '';
-    const text = encodeURIComponent(
-      `Just cooked "${studio.spec.title}"${floorNote} with SlapFace! Paste your meme below 👇${remixNote}`,
-    );
+    const coin = studio.spec.sources.find((s) => s.kind === 'coin');
+    const resolvedCoin = coin ? studio.resolvedSources[coin.sourceId] : undefined;
+
+    let liveNote = ' · live on @coingecko';
+    if (resolvedNft?.kind === 'nft' && resolvedNft.floorPriceNative !== null) {
+      liveNote = ` · ${resolvedNft.floorPriceNative.toFixed(2)} ${resolvedNft.nativeCurrencySymbol} live on @coingecko`;
+    } else if (resolvedCoin?.kind === 'coin' && resolvedCoin.currentPrice !== null) {
+      const formatted = resolvedCoin.currentPrice.toLocaleString('en-US', {
+        maximumFractionDigits: resolvedCoin.currentPrice >= 1 ? 2 : 6,
+      });
+      liveNote = ` · $${formatted} live on @coingecko`;
+    }
+
+    const lines = [`${studio.spec.title}${liveNote}`];
+    if (shareResult.url) {
+      lines.push('', 'Remix on SlapFace 👇', shareResult.url);
+    }
+    const text = encodeURIComponent(lines.join('\n'));
     window.open(`https://x.com/intent/tweet?text=${text}`, '_blank', 'noopener,noreferrer');
-  }, [handleCopyPng, studio.resolvedSources, studio.spec]);
+  }, [handleCopyPng, resolveShortShareUrl, studio.resolvedSources, studio.spec]);
 
   const handleQuickAdd = useCallback(
     (payload: DragDropPayload) => {

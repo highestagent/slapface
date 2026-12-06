@@ -168,6 +168,34 @@ export interface TelegramPublishResponse {
   botUsername: string;
 }
 
+export interface ShareLinkResponse {
+  ok: boolean;
+  id: string;
+  url: string;
+  ogImageUrl: string;
+  expiresAt: string;
+  ttlDays: number;
+}
+
+export interface SharedStickerResponse {
+  ok: boolean;
+  id: string;
+  spec: StickerSpec;
+  expiresAt: string;
+}
+
+export function createShareLink(spec: StickerSpec): Promise<ShareLinkResponse> {
+  return fetchJson<ShareLinkResponse>('/api/v1/shares', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ spec }),
+  });
+}
+
+export function fetchSharedSticker(id: string): Promise<SharedStickerResponse> {
+  return fetchJson<SharedStickerResponse>(`/api/v1/shares/${encodeURIComponent(id)}`);
+}
+
 export function fetchAutoMood(nftId: string): Promise<AutoMoodResult> {
   return fetchJson<AutoMoodResult>(`/api/v1/stickers/auto-mood/${encodeURIComponent(nftId)}`);
 }

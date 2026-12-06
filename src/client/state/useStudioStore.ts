@@ -23,6 +23,7 @@ import {
   fetchAutoMood,
   fetchFloorBattle,
   fetchHealth,
+  fetchSharedSticker,
   resolveSources,
   type ApiHealthResponse,
 } from '../lib/api';
@@ -387,10 +388,67 @@ export function useStudioStore() {
       .catch(() => setHealth(null));
   }, []);
 
+  const initialQueryLoadedRef = useRef(false);
+
   useEffect(() => {
     if (boot.current.fromRemix) {
       showToast('Loaded shared Remix meme — swap any NFT to counter-meme! 🔥');
     }
+
+    if (!initialQueryLoadedRef.current && typeof window !== 'undefined') {
+      initialQueryLoadedRef.current = true;
+      const params = new URLSearchParams(window.location.search);
+      const shareId = params.get('m')?.trim();
+      const nftSlug = params.get('nft')?.trim();
+      const vsPair = params.get('vs')?.trim();
+
+      if (shareId) {
+        fetchSharedSticker(shareId)
+          .then((res) => {
+            setSpecState(res.spec);
+            setFromRemix(true);
+            setSelectedLayerIds([]);
+            setTunerOpen(false);
+            triggerBurst(50, 50);
+            showToast('Loaded shared SlapFace meme — swap any NFT to remix! 🔥');
+          })
+          .catch(() => {
+            showToast('That shared link expired — cook a fresh meme right here! ✨');
+          });
+      } else if (vsPair) {
+        const [left, right] = vsPair.split(',').map((s) => s.trim());
+        if (left && right) {
+          void fetchFloorBattle(left, right)
+            .then((battle) => {
+              setSpecState(structuredClone(battle.spec));
+              setResolvedSources((prev) => ({
+                ...prev,
+                [`nft:${battle.left.id}`]: battle.left,
+                [`nft:${battle.right.id}`]: battle.right,
+              }));
+              setFromRemix(true);
+              setSelectedLayerIds([]);
+              setTunerOpen(false);
+              triggerBurst(50, 46);
+              showToast(`⚔️ ${battle.left.name} vs ${battle.right.name} — counter-meme it!`);
+            })
+            .catch(() => undefined);
+        }
+      } else if (nftSlug) {
+        void fetchAutoMood(nftSlug)
+          .then((result) => {
+            setSpecState(structuredClone(result.spec));
+            setResolvedSources((prev) => ({ ...prev, [`nft:${result.nft.id}`]: result.nft }));
+            setFromRemix(true);
+            setSelectedLayerIds([]);
+            setTunerOpen(false);
+            triggerBurst(50, 48);
+            showToast(`${result.mood.emoji} Loaded ${result.nft.name} Auto-Mood — remix away!`);
+          })
+          .catch(() => undefined);
+      }
+    }
+
     const onHashChange = () => {
       if (!window.location.hash.startsWith('#s=')) return;
       const decoded = decodeRemixToken(window.location.hash);
@@ -405,7 +463,7 @@ export function useStudioStore() {
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, [showToast, triggerBurst]);
+  }, [setSelectedLayerId, showToast, triggerBurst]);
 
   const refreshSources = useCallback(async (sourcesToLoad: DataSourceSpec[]) => {
     if (sourcesToLoad.length === 0) {

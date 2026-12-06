@@ -7,14 +7,21 @@ import { cors } from 'hono/cors';
 import { ZodError } from 'zod';
 import { createBotRoutes, type BotRoutesConfig } from './routes/bots.js';
 import { createMarketRoutes } from './routes/market.js';
+import {
+  ShareStoreError,
+  createShareApiRoutes,
+  createShareLandingRoutes,
+} from './routes/shares.js';
 import { createStickerRoutes } from './routes/stickers.js';
 import { CoinGeckoApiError, CoinGeckoClient } from './services/coingecko.js';
 import { ImageProxyError, ImageProxyService } from './services/image-proxy.js';
+import { createDefaultShareStore, type ShareStore } from './services/share-store.js';
 import { TelegramBotError } from './services/telegram.js';
 
 export interface AppDependencies {
   coingecko?: CoinGeckoClient;
   imageProxy?: ImageProxyService;
+  shareStore?: ShareStore;
   bots?: BotRoutesConfig;
 }
 
@@ -25,6 +32,7 @@ export function createApp(deps: AppDependencies = {}) {
       apiKey: process.env.COINGECKO_API_KEY,
     });
   const imageProxy = deps.imageProxy ?? new ImageProxyService();
+  const shareStore = deps.shareStore ?? createDefaultShareStore();
 
   const app = new Hono();
   const isVercel = Boolean(process.env.VERCEL);
@@ -74,6 +82,18 @@ export function createApp(deps: AppDependencies = {}) {
       );
     }
 
+    if (err instanceof ShareStoreError) {
+      return c.json(
+        {
+          error: {
+            code: err.code,
+            message: err.message,
+          },
+        },
+        err.status as 400 | 404 | 413 | 429 | 500,
+      );
+    }
+
     if (err instanceof TelegramBotError) {
       return c.json(
         {
@@ -111,7 +131,9 @@ export function createApp(deps: AppDependencies = {}) {
 
   app.route('/api/v1', createMarketRoutes(coingecko, imageProxy));
   app.route('/api/v1', createStickerRoutes(coingecko, imageProxy));
+  app.route('/api/v1', createShareApiRoutes(shareStore, coingecko, imageProxy));
   app.route('/api/v1', createBotRoutes(coingecko, imageProxy, deps.bots));
+  app.route('/', createShareLandingRoutes(shareStore));
 
   app.notFound((c) => {
     if (c.req.path.startsWith('/api/')) {
