@@ -6,7 +6,7 @@
 
 ### Turn any coin, NFT, or contract address into a live, animated meme sticker, then take it to X, Telegram, and Discord.
 
-**[Open the studio →](https://slapface.vercel.app)** · [Memecoin raids](#memecoin-raid-kit) · [NFT memes](#nft-meme-engine) · [Remix links](#share-links-and-remixes) · [Bots](#slapface-bots) · [AI agents (MCP)](#mcp-server) · [API](#sticker-api) · [Self-host](#run-it-yourself)
+**[Open the studio →](https://slapface.vercel.app)** · [Memecoin raids](#memecoin-raid-kit) · [NFT memes](#nft-meme-engine) · [Remix links](#share-links-and-remixes) · [Bots](#slapface-bots) · [AI agents (MCP)](#mcp-server) · [Self-host](#run-it-yourself)
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fhighestagent%2Fslapface)
 &nbsp;
@@ -249,23 +249,6 @@ npm run build
 npm start              # serves the API and the built studio on http://localhost:3001
 ```
 
-### Deploy to Vercel
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fhighestagent%2Fslapface)
-
-The repo is preconfigured ([vercel.json](./vercel.json), [api/index.ts](./api/index.ts)):
-
-- the studio is served from Vercel's CDN;
-- the API runs as one Node function with the fonts bundled for PNG/WebP/GIF rendering;
-- CoinGecko-backed responses are edge-cached (`s-maxage` + `stale-while-revalidate`);
-- share pages (`/m/*`, `/nft/*`, `/vs/*`, `/coin/*`, `/flip/*`) are rewritten to the API;
-- a daily cron (`0 4 * * *`) cleans up expired short links.
-
-Connect a **Vercel Blob** store so short links persist across function instances. Then point your bots at:
-
-- Telegram webhook → `https://<your-domain>/api/v1/bots/telegram/webhook`
-- Discord Interactions Endpoint → `https://<your-domain>/api/v1/bots/discord/interactions`, then run `npm run register:discord` once.
-
 ### Environment variables
 
 | Variable                                                              | Used for                 | Notes                                                                                     |
@@ -283,172 +266,11 @@ Connect a **Vercel Blob** store so short links persist across function instances
 
 ---
 
-## Sticker API
-
-Everything the studio and bots do is available over a plain HTTP API at `/api/v1`. Sticker endpoints return `StickerSpec` JSON by default. Add `?format=svg|png|webp|gif|awebp` (and `size=128–1024`) to get the rendered file.
-
-### Memecoins
-
-| Method | Endpoint                             | Description                                                                                   |
-| ------ | ------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `GET`  | `/memecoins/markets`                 | Top `meme-token` coins with sparklines (`order`, `per_page`, `page`)                          |
-| `GET`  | `/memecoins/resolve?q=<ticker\|CA>`  | Resolve a ticker, contract address, or `network:address` into live token data                 |
-| `GET`  | `/stickers/raid/:query`              | Live raid sticker for a ticker or CA                                                          |
-| `GET`  | `/stickers/raid-pack/:query`         | 6-sticker raid pack (`?download=zip&format=webp\|png\|svg\|all`)                              |
-| `POST` | `/stickers/raid-pack`                | Raid pack with your mascot: `{ "query": "wif", "customImageUrl": "data:image/png;base64,…" }` |
-| `GET`  | `/stickers/flip?a=pepe&b=dogwifcoin` | Memecoin flippening VS sticker                                                                |
-| `GET`  | `/stickers/mcap/:query`              | MCAP milestone sticker (`?target=<usd>` for a custom goal)                                    |
-
-### NFTs and composition
-
-| Method | Endpoint                     | Description                                                                                                   |
-| ------ | ---------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/stickers/auto-mood/:nftId` | Vibe Sync sticker driven by the live 24h floor move                                                           |
-| `GET`  | `/stickers/vs?a=…&b=…`       | NFT floor battle VS sticker                                                                                   |
-| `GET`  | `/stickers/meme-pack/:nftId` | 6-sticker NFT reaction pack (`?download=zip&format=webp`)                                                     |
-| `GET`  | `/stickers/quick`            | One-URL sticker: `?nft=` / `?coin=`, `doodle`, `caption`, `shape`, `palette`, `finish`, `animation`, `format` |
-| `POST` | `/stickers/render`           | Render any `StickerSpec` to `svg`, `png`, `webp`, `gif`, or `awebp`                                           |
-| `POST` | `/stickers/pack`             | Export up to 30 stickers as a ZIP with `pack.json`                                                            |
-| `POST` | `/stickers/resolve`          | Batch-resolve the live data behind a spec's sources                                                           |
-| `GET`  | `/stickers/presets`          | Recipes, shapes, palettes, finishes, props, and layer types                                                   |
-
-### Sharing and cards
-
-| Method | Endpoint                              | Description                                                             |
-| ------ | ------------------------------------- | ----------------------------------------------------------------------- |
-| `POST` | `/shares`                             | Save a sticker. Returns a `/m/:id` short link, OG image URL, and expiry |
-| `GET`  | `/shares/:id`                         | Fetch a shared sticker spec                                             |
-| `GET`  | `/shares/:id/og.png`                  | 1200×630 card for a short link                                          |
-| `GET`  | `/og/nft/:nftId` · `/og/coin/:query`  | Stateless 1200×630 cards (nothing stored)                               |
-| `GET`  | `/og/vs?a=…&b=…` · `/og/flip?a=…&b=…` | Stateless battle cards                                                  |
-| `GET`  | `/shares/cleanup`                     | TTL cleanup, run by the daily cron                                      |
-
-### Bots
-
-| Method | Endpoint                      | Description                                                           |
-| ------ | ----------------------------- | --------------------------------------------------------------------- |
-| `GET`  | `/bots/status`                | Bot readiness, invite links, and command list (never exposes secrets) |
-| `POST` | `/bots/telegram/publish-pack` | Publish 1–30 stickers as a live `t.me/addstickers/` pack              |
-| `POST` | `/bots/telegram/webhook`      | Telegram command handler                                              |
-| `POST` | `/bots/discord/interactions`  | Discord slash-command handler (Ed25519-verified)                      |
-| `POST` | `/bots/simulate`              | Try any bot command without a bot token                               |
-
-### Market data
-
-| Method | Endpoint                                             | Description                                                    |
-| ------ | ---------------------------------------------------- | -------------------------------------------------------------- |
-| `GET`  | `/health`                                            | Status, CoinGecko connection mode, cache stats                 |
-| `GET`  | `/search?q=pudgy`                                    | Search coins, NFTs, categories, and exchanges                  |
-| `GET`  | `/coins/markets` · `/coins/:id` · `/coins/:id/chart` | Coin lists, profiles, and price history                        |
-| `GET`  | `/nfts` · `/nfts/markets` · `/nfts/:id`              | NFT collections, top collections by chain, collection detail   |
-| `GET`  | `/trending` · `/global`                              | Trending coins/NFTs/categories, global stats with Fear & Greed |
-| `GET`  | `/onchain/search?q=pepe`                             | GeckoTerminal DEX pool search                                  |
-| `GET`  | `/onchain/networks/:network/tokens/:address`         | Onchain token price and metadata                               |
-| `GET`  | `/assets/image?url=…`                                | CoinGecko CDN image proxy (HTTPS allowlist)                    |
-
-### Examples
-
-```bash
-API=http://localhost:3001/api/v1
-
-# Animated raid GIF for a Solana contract address
-curl -sS "$API/stickers/raid/EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm?format=gif&size=384" -o raid.gif
-
-# $WIF raid 6-pack as a Telegram-ready WebP ZIP
-curl -sS "$API/stickers/raid-pack/dogwifcoin?download=zip&format=webp" -o wif-raid-pack.zip
-
-# How many X does $WIF need to flip $PEPE?
-curl -sS "$API/stickers/flip?a=pepe&b=dogwifcoin&format=png" -o flip.png
-
-# Pudgy Penguins Vibe Sync sticker as a looping animated WebP
-curl -sS "$API/stickers/auto-mood/pudgy-penguins?format=awebp" -o pudgy.webp
-
-# One-URL custom sticker: laser eyes, holo finish, bouncing
-curl -sS "$API/stickers/quick?nft=pudgy-penguins&doodle=laser-eyes&caption=SWEEP%20IT!&finish=holo&animation=bounce&format=gif" -o sweep.gif
-```
-
-<details>
-<summary><b>Render a fully custom sticker with <code>POST /stickers/render</code></b></summary>
-
-```bash
-curl -sS -X POST "$API/stickers/render" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "format": "webp",
-    "size": 512,
-    "spec": {
-      "version": 1,
-      "title": "Pudgy Laser Flex",
-      "layout": "freeform",
-      "shell": { "shape": "freeform", "palette": "candy-pop", "finish": "vinyl", "borderWidth": 14 },
-      "sources": [{ "sourceId": "nft:pudgy-penguins", "kind": "nft", "id": "pudgy-penguins" }],
-      "layers": [
-        { "id": "cap-1", "type": "caption", "visible": true, "text": "LFG!!", "font": "bubbly", "size": 42, "color": "#FF2A55", "x": 256, "y": 90, "rotation": -5 },
-        { "id": "img-1", "type": "asset-image", "visible": true, "sourceId": "nft:pudgy-penguins", "mask": "squircle", "size": 162, "x": 256, "y": 236, "rotation": -3 },
-        { "id": "prop-1", "type": "doodle", "visible": true, "kind": "laser-eyes", "size": 142, "x": 266, "y": 218, "rotation": -3 },
-        { "id": "price-1", "type": "price", "visible": true, "sourceId": "nft:pudgy-penguins", "currencyMode": "native", "size": "md", "label": "FLOOR", "x": 256, "y": 382, "rotation": 2 },
-        { "id": "delta-1", "type": "delta", "visible": true, "sourceId": "nft:pudgy-penguins", "timeframe": "24h", "x": 374, "y": 324, "rotation": 8 }
-      ]
-    }
-  }' \
-  -o pudgy-laser.webp
-```
-
-</details>
-
-### TypeScript
-
-The sticker engine in [`src/shared/sticker`](./src/shared/sticker) is plain TypeScript with no framework or DOM dependencies, so the same code runs in the browser, on the server, and in bots.
-
-```ts
-import {
-  createSticker,
-  generateNftMemePack,
-  generateMemecoinRaidPack,
-  encodeRemixToken,
-} from './src/shared/sticker';
-
-// Compose a sticker with the fluent builder
-const sweep = createSticker({ title: 'Mad Lads Sweep', layout: 'freeform' })
-  .useNft('mad-lads')
-  .shell({ shape: 'freeform', palette: 'candy-pop', finish: 'holo', animation: 'bounce' })
-  .addCaption({ text: 'SWEEP IT!', font: 'bubbly', size: 38, color: '#FFD43B', x: 256, y: 92 })
-  .addAssetImage({ sourceId: 'nft:mad-lads', mask: 'squircle', size: 158, x: 252, y: 236 })
-  .addDoodle({ kind: 'shades', size: 112, x: 252, y: 214 })
-  .addPrice({ sourceId: 'nft:mad-lads', currencyMode: 'native', label: 'FLOOR', x: 256, y: 382 })
-  .build();
-
-// Generate whole packs
-const nftPack = generateNftMemePack('pudgy-penguins', 'Pudgy Penguins'); // 6 StickerSpecs
-const raidPack = generateMemecoinRaidPack(token); // token from GET /memecoins/resolve
-
-// Zero-backend remix link
-const url = `https://slapface.vercel.app/#s=${encodeRemixToken(sweep)}`;
-```
-
----
-
 ## How it works
 
 - **One renderer everywhere.** `renderStickerSvg` in [`src/shared/sticker/renderer.ts`](./src/shared/sticker/renderer.ts) turns a `StickerSpec` plus live data into SVG. The studio draws that SVG directly. The server rasterizes it with `@resvg/resvg-js` (PNG), `sharp` (WebP and animated WebP), and `gifenc` (GIF). Bots and share cards use the same path, so every surface is pixel-identical.
 - **Live data layer.** A cached CoinGecko client handles coins, NFTs, trending, global, and memecoin categories, plus GeckoTerminal for onchain tokens. Artwork is inlined as Base64 so exports are fully self-contained.
 - **Stack:** React 19 + Vite (studio), Hono on Node (API), Zod schemas shared by client and server, Vercel Functions + Blob + Cron in production.
-
-```text
-src/
-├── client/            React studio: desk, Sticker Box, Peel & Share menu, Bots hub
-├── server/
-│   ├── routes/        market · stickers · shares · bots
-│   └── services/      CoinGecko client, rasterizer, OG cards, share store, Telegram, Discord
-├── shared/sticker/    schema, builder, renderer, animator, remix, NFT + memecoin generators
-└── mcp/
-    ├── api/           typed SlapFace API client + live render-URL builders
-    ├── tools/         MCP tools by domain: discovery · memecoins · nfts · studio · sharing · bots
-    ├── server.ts      transport-agnostic MCP server factory (+ resources, prompts)
-    └── stdio.ts · http.ts   local stdio entry · hosted /mcp route
-api/index.ts           Vercel Function entrypoint
-assets/fonts/          Bundled OFL fonts (Fredoka, Nunito, Plus Jakarta Sans, Space Grotesk, JetBrains Mono)
-```
 
 ---
 
