@@ -9,3 +9,4 @@ export * from './viral.js';
 export * from './remix.js';
 export * from './animator.js';
 export * from './renderer.js';
+export * from './group.js';

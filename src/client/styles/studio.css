@@ -737,6 +737,28 @@
   color: var(--ink);
 }
 
+.selection-pill-group {
+  background: #fffdf5;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.group-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: var(--sunny);
+  border: 1.5px solid var(--ink);
+}
+
+.sel-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
 .sel-btn {
   display: inline-flex;
   align-items: center;
@@ -846,6 +868,36 @@
 
 .handle-rotate:active {
   cursor: grabbing;
+}
+
+.group-drag-area {
+  pointer-events: all;
+  cursor: grab;
+  transition: fill 0.12s ease;
+}
+
+.group-drag-area:hover {
+  fill: rgba(255, 212, 59, 0.14);
+}
+
+.group-drag-area:active {
+  cursor: grabbing;
+  fill: rgba(255, 212, 59, 0.18);
+}
+
+.group-select-btn {
+  display: inline-flex;
+  align-items: center;
+  border: 1.5px solid rgba(35, 32, 42, 0.22);
+  background: #fff9ef;
+  color: var(--ink);
+}
+
+.group-select-btn.active {
+  background: var(--sunny);
+  border-color: var(--ink);
+  color: var(--ink);
+  box-shadow: 0 1.5px 0 var(--ink);
 }
 
 .drop-target-ring {

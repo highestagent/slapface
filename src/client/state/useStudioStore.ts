@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   DOODLE_CATALOG,
   STARTER_RECIPES,
+  clampGroupDelta,
   createSticker,
   decodeRemixToken,
   formatSignedPercent,
@@ -288,8 +289,38 @@ export function useStudioStore() {
   const [fromRemix, setFromRemix] = useState(boot.current.fromRemix);
   const [past, setPast] = useState<StickerSpec[]>([]);
   const [future, setFuture] = useState<StickerSpec[]>([]);
-  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
+  const [selectedLayerIds, setSelectedLayerIds] = useState<string[]>([]);
   const [tunerOpen, setTunerOpen] = useState(false);
+
+  const selectedLayerId = selectedLayerIds.length === 1 ? (selectedLayerIds[0] ?? null) : null;
+
+  const setSelectedLayerId = useCallback((id: string | null) => {
+    setSelectedLayerIds(id ? [id] : []);
+  }, []);
+
+  const toggleLayerSelection = useCallback((id: string) => {
+    setSelectedLayerIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+    setTunerOpen(false);
+  }, []);
+
+  const selectAllLayers = useCallback(() => {
+    const visibleIds = spec.layers.filter((l) => l.visible).map((l) => l.id);
+    if (visibleIds.length === 0) return;
+    setSelectedLayerIds(visibleIds);
+    setTunerOpen(false);
+  }, [spec.layers]);
+
+  const toggleSelectAllLayers = useCallback(() => {
+    const visibleIds = spec.layers.filter((l) => l.visible).map((l) => l.id);
+    if (visibleIds.length === 0) return;
+    setSelectedLayerIds((prev) => {
+      const allSelected = visibleIds.every((id) => prev.includes(id));
+      return allSelected ? [] : visibleIds;
+    });
+    setTunerOpen(false);
+  }, [spec.layers]);
 
   const [activeTab, setActiveTab] = useState<BoxTab>('nfts');
   const [mat, setMat] = useState<DeskMat>('cobalt');
@@ -421,6 +452,46 @@ export function useStudioStore() {
     }));
   }, []);
 
+  const updateLayersLive = useCallback((patches: Record<string, Record<string, unknown>>) => {
+    setSpecState((prev) => ({
+      ...prev,
+      layers: prev.layers.map((layer) => {
+        const patch = patches[layer.id];
+        return patch ? ({ ...layer, ...patch } as StickerLayer) : layer;
+      }),
+    }));
+  }, []);
+
+  const translateLayers = useCallback(
+    (ids: string[], dx: number, dy: number) => {
+      if (ids.length === 0 || (dx === 0 && dy === 0)) return;
+      const idSet = new Set(ids);
+      commitSpec((prev) => {
+        const targets = prev.layers.filter((l) => idSet.has(l.id));
+        if (targets.length === 0) return prev;
+        const clamped = clampGroupDelta(
+          targets.map((l) => ({ x: l.x ?? 256, y: l.y ?? 256 })),
+          dx,
+          dy,
+        );
+        if (clamped.dx === 0 && clamped.dy === 0) return prev;
+        return {
+          ...prev,
+          layers: prev.layers.map((layer) =>
+            idSet.has(layer.id)
+              ? ({
+                  ...layer,
+                  x: Math.round((layer.x ?? 256) + clamped.dx),
+                  y: Math.round((layer.y ?? 256) + clamped.dy),
+                } as StickerLayer)
+              : layer,
+          ),
+        };
+      });
+    },
+    [commitSpec],
+  );
+
   const undo = useCallback(() => {
     setPast((prevPast) => {
       if (prevPast.length === 0) return prevPast;
@@ -429,6 +500,7 @@ export function useStudioStore() {
         setFuture((f) => [current, ...f]);
         return previous;
       });
+      setSelectedLayerIds((ids) => ids.filter((id) => previous.layers.some((l) => l.id === id)));
       return prevPast.slice(0, -1);
     });
   }, []);
@@ -441,6 +513,7 @@ export function useStudioStore() {
         setPast((p) => [...p, current]);
         return next;
       });
+      setSelectedLayerIds((ids) => ids.filter((id) => next.layers.some((l) => l.id === id)));
       return prevFuture.slice(1);
     });
   }, []);
@@ -747,12 +820,32 @@ export function useStudioStore() {
         if (prev.layers.length <= 1) return prev;
         return { ...prev, layers: prev.layers.filter((l) => l.id !== id) };
       });
+      setSelectedLayerIds((prev) => prev.filter((item) => item !== id));
       if (selectedLayerId === id) {
-        setSelectedLayerId(null);
         setTunerOpen(false);
       }
     },
     [commitSpec, selectedLayerId, spec.layers.length],
+  );
+
+  const removeLayers = useCallback(
+    (ids: string[]) => {
+      if (ids.length === 0) return;
+      const idSet = new Set(ids);
+      const remainingCount = spec.layers.filter((l) => !idSet.has(l.id)).length;
+      if (remainingCount < 1) {
+        showToast('Keep at least 1 sticker on canvas (use Clear to reset)');
+        return;
+      }
+      commitSpec((prev) => {
+        const nextLayers = prev.layers.filter((l) => !idSet.has(l.id));
+        if (nextLayers.length < 1) return prev;
+        return { ...prev, layers: nextLayers };
+      });
+      setSelectedLayerIds([]);
+      setTunerOpen(false);
+    },
+    [commitSpec, showToast, spec.layers],
   );
 
   const duplicateLayer = useCallback(
@@ -775,9 +868,39 @@ export function useStudioStore() {
         nextLayers.splice(idx + 1, 0, copy);
         return { ...prev, layers: nextLayers };
       });
-      setSelectedLayerId(copyId);
+      setSelectedLayerIds([copyId]);
     },
     [commitSpec, spec.layers],
+  );
+
+  const duplicateLayers = useCallback(
+    (ids: string[]) => {
+      if (ids.length === 0) return;
+      const idSet = new Set(ids);
+      const originals = spec.layers.filter((l) => idSet.has(l.id));
+      if (originals.length === 0) return;
+      const available = 16 - spec.layers.length;
+      if (available <= 0) {
+        showToast('Sticker is full (16 layers max) — delete one to duplicate!');
+        return;
+      }
+      const toClone = originals.slice(0, available);
+      const newIds = toClone.map((l) => makeLayerId(l.type));
+      commitSpec((prev) => {
+        const room = 16 - prev.layers.length;
+        if (room <= 0) return prev;
+        const copies: StickerLayer[] = toClone.slice(0, room).map((layer, idx) => ({
+          ...structuredClone(layer),
+          id: newIds[idx]!,
+          x: Math.min(456, (layer.x ?? 256) + 24),
+          y: Math.min(456, (layer.y ?? 256) + 20),
+        }));
+        return { ...prev, layers: [...prev.layers, ...copies] };
+      });
+      setSelectedLayerIds(newIds);
+      setTunerOpen(false);
+    },
+    [commitSpec, showToast, spec.layers],
   );
 
   const shiftLayerOrder = useCallback(
@@ -981,7 +1104,12 @@ export function useStudioStore() {
   return {
     spec,
     selectedLayerId,
+    selectedLayerIds,
     setSelectedLayerId,
+    setSelectedLayerIds,
+    toggleLayerSelection,
+    selectAllLayers,
+    toggleSelectAllLayers,
     tunerOpen,
     setTunerOpen,
     activeTab,
@@ -1013,9 +1141,13 @@ export function useStudioStore() {
     dismissRemixBanner: () => setFromRemix(false),
     snapshotHistory,
     updateLayerLive,
+    updateLayersLive,
+    translateLayers,
     updateLayer,
     removeLayer,
+    removeLayers,
     duplicateLayer,
+    duplicateLayers,
     shiftLayerOrder,
     clearCanvas,
     surpriseMe,

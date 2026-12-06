@@ -4,8 +4,10 @@ import {
   ArrowUpToLine,
   ClipboardCopy,
   Copy,
+  Crosshair,
   Eraser,
   Film,
+  Group,
   Link2,
   PackagePlus,
   Redo2,
@@ -21,8 +23,15 @@ import {
   ANIMATION_PRESETS,
   DOODLE_CATALOG,
   applyAnimationFrame,
+  clampGroupDelta,
+  computeGroupBounds,
+  computeGroupRotatePatches,
+  computeGroupScalePatches,
+  findLayersInMarquee,
   getFreeformLayerBox,
   renderStickerSvg,
+  type LayerBounds,
+  type LayerOrigin,
   type ResolvedSourceMap,
   type StatMetric,
   type StickerAnimation,
@@ -38,6 +47,7 @@ interface StickerCanvasProps {
   spec: StickerSpec;
   resolvedSources: ResolvedSourceMap;
   selectedLayerId: string | null;
+  selectedLayerIds: string[];
   tunerOpen: boolean;
   mat: DeskMat;
   showGuides: boolean;
@@ -46,13 +56,21 @@ interface StickerCanvasProps {
   loadingSources: boolean;
   bursts: SparkleBurst[];
   onSelectLayer: (id: string | null) => void;
+  onSelectLayers: (ids: string[]) => void;
+  onToggleLayerSelection: (id: string) => void;
+  onSelectAllLayers: () => void;
+  onToggleSelectAllLayers: () => void;
   onToggleTuner: (open?: boolean) => void;
   onDropPayload: (payload: DragDropPayload, pos: { x: number; y: number }) => void;
   onSnapshotHistory: () => void;
   onUpdateLayerLive: (id: string, patch: Record<string, unknown>) => void;
+  onUpdateLayersLive: (patches: Record<string, Record<string, unknown>>) => void;
+  onTranslateLayers: (ids: string[], dx: number, dy: number) => void;
   onUpdateLayer: (id: string, patch: Record<string, unknown>) => void;
   onDuplicateLayer: (id: string) => void;
+  onDuplicateLayers: (ids: string[]) => void;
   onRemoveLayer: (id: string) => void;
+  onRemoveLayers: (ids: string[]) => void;
   onShiftLayerOrder: (id: string, dir: 'front' | 'back') => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -127,12 +145,31 @@ type GestureState =
       rect: DOMRect;
     }
   | {
+      mode: 'move-group';
+      origins: LayerOrigin[];
+      groupCenterX: number;
+      groupCenterY: number;
+      startClientX: number;
+      startClientY: number;
+      rect: DOMRect;
+      moved: boolean;
+      historySnapshotted: boolean;
+    }
+  | {
       mode: 'scale';
       layerId: string;
       centerX: number;
       centerY: number;
       startDist: number;
       origScale: number;
+      rect: DOMRect;
+    }
+  | {
+      mode: 'scale-group';
+      origins: LayerOrigin[];
+      centerX: number;
+      centerY: number;
+      startDist: number;
       rect: DOMRect;
     }
   | {
@@ -143,12 +180,28 @@ type GestureState =
       startAngle: number;
       origRotation: number;
       rect: DOMRect;
+    }
+  | {
+      mode: 'rotate-group';
+      origins: LayerOrigin[];
+      centerX: number;
+      centerY: number;
+      startAngle: number;
+      rect: DOMRect;
+    }
+  | {
+      mode: 'marquee';
+      startSvgX: number;
+      startSvgY: number;
+      rect: DOMRect;
+      moved: boolean;
     };
 
 export function StickerCanvas({
   spec,
   resolvedSources,
   selectedLayerId,
+  selectedLayerIds,
   tunerOpen,
   mat,
   showGuides,
@@ -157,13 +210,21 @@ export function StickerCanvas({
   loadingSources,
   bursts,
   onSelectLayer,
+  onSelectLayers,
+  onToggleLayerSelection,
+  onSelectAllLayers,
+  onToggleSelectAllLayers,
   onToggleTuner,
   onDropPayload,
   onSnapshotHistory,
   onUpdateLayerLive,
+  onUpdateLayersLive,
+  onTranslateLayers,
   onUpdateLayer,
   onDuplicateLayer,
+  onDuplicateLayers,
   onRemoveLayer,
+  onRemoveLayers,
   onShiftLayerOrder,
   onUndo,
   onRedo,
@@ -185,6 +246,12 @@ export function StickerCanvas({
   const pendingPointerRef = useRef<{ clientX: number; clientY: number } | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [snapGuides, setSnapGuides] = useState<{ x: boolean; y: boolean }>({ x: false, y: false });
+  const [marqueeRect, setMarqueeRect] = useState<{
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+  } | null>(null);
   const [inlineEditId, setInlineEditId] = useState<string | null>(null);
   const [animPhase, setAnimPhase] = useState(0);
   const [pageVisible, setPageVisible] = useState(() =>
@@ -212,7 +279,7 @@ export function StickerCanvas({
   const activeAnimation = spec.shell.animation ?? 'none';
   const isPlayingMotion =
     activeAnimation !== 'none' &&
-    !selectedLayerId &&
+    selectedLayerIds.length === 0 &&
     !inlineEditId &&
     pageVisible &&
     !prefersReducedMotion;
@@ -243,11 +310,45 @@ export function StickerCanvas({
     [renderedSpec, resolvedSources, showGuides],
   );
 
-  const selectedLayer = spec.layers.find((l) => l.id === selectedLayerId) ?? null;
-  const selectedBox = useMemo(() => {
-    if (!selectedLayer || spec.layout !== 'freeform') return null;
-    return getFreeformLayerBox(selectedLayer, resolvedSources);
-  }, [resolvedSources, selectedLayer, spec.layout]);
+  const visibleLayers = useMemo(() => spec.layers.filter((l) => l.visible), [spec.layers]);
+  const selectedIdSet = useMemo(() => new Set(selectedLayerIds), [selectedLayerIds]);
+  const selectedLayers = useMemo(
+    () => visibleLayers.filter((l) => selectedIdSet.has(l.id)),
+    [selectedIdSet, visibleLayers],
+  );
+  const isGroupSelected = selectedLayers.length > 1;
+  const allSelected =
+    visibleLayers.length > 0 && visibleLayers.every((layer) => selectedIdSet.has(layer.id));
+
+  const selectedLayer =
+    selectedLayers.length === 1 && selectedLayerId
+      ? (selectedLayers.find((l) => l.id === selectedLayerId) ?? null)
+      : null;
+
+  const allLayerBoxes = useMemo<LayerBounds[]>(() => {
+    if (spec.layout !== 'freeform') return [];
+    return visibleLayers.map((layer) => getFreeformLayerBox(layer, resolvedSources));
+  }, [resolvedSources, spec.layout, visibleLayers]);
+
+  const selectedBoxes = useMemo<LayerBounds[]>(() => {
+    if (spec.layout !== 'freeform' || selectedLayers.length === 0) return [];
+    return allLayerBoxes.filter((box) => selectedIdSet.has(box.id));
+  }, [allLayerBoxes, selectedIdSet, selectedLayers.length, spec.layout]);
+
+  const selectedBox = selectedBoxes.length === 1 ? (selectedBoxes[0] ?? null) : null;
+  const groupBounds = useMemo(
+    () => (selectedBoxes.length > 1 ? computeGroupBounds(selectedBoxes, 10) : null),
+    [selectedBoxes],
+  );
+
+  const captureGroupOrigins = (): LayerOrigin[] =>
+    selectedLayers.map((l) => ({
+      id: l.id,
+      x: l.x ?? 256,
+      y: l.y ?? 256,
+      scale: l.scale ?? 1,
+      rotation: l.rotation ?? 0,
+    }));
 
   const clientToSvgPoint = (clientX: number, clientY: number) => {
     const rect = artboardRef.current?.getBoundingClientRect();
@@ -285,13 +386,70 @@ export function StickerCanvas({
     }
   };
 
+  const startGroupMoveGesture = (
+    clientX: number,
+    clientY: number,
+    pointerId: number,
+    bounds: NonNullable<typeof groupBounds>,
+  ) => {
+    const rect = artboardRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0) return;
+    gestureRef.current = {
+      mode: 'move-group',
+      origins: captureGroupOrigins(),
+      groupCenterX: bounds.cx,
+      groupCenterY: bounds.cy,
+      startClientX: clientX,
+      startClientY: clientY,
+      rect,
+      moved: false,
+      historySnapshotted: false,
+    };
+    artboardRef.current?.setPointerCapture(pointerId);
+  };
+
+  const handleGroupBoxPointerDown = (event: PointerEvent<SVGRectElement>) => {
+    if (!groupBounds || spec.layout !== 'freeform') return;
+    event.stopPropagation();
+    setInlineEditId(null);
+
+    if (event.shiftKey) {
+      const elements = document.elementsFromPoint(event.clientX, event.clientY);
+      const hitLayer = elements
+        .map((el) => el.closest('[data-layer-id]'))
+        .find((el): el is Element => el !== null);
+      const hitId = hitLayer?.getAttribute('data-layer-id');
+      if (hitId) {
+        onToggleLayerSelection(hitId);
+        return;
+      }
+    }
+
+    startGroupMoveGesture(event.clientX, event.clientY, event.pointerId, groupBounds);
+  };
+
   const handleSvgPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     const target = event.target as Element | null;
     const layerGroup = target?.closest('[data-layer-id]');
     if (!layerGroup) {
-      onSelectLayer(null);
-      onToggleTuner(false);
-      setInlineEditId(null);
+      const rect = artboardRef.current?.getBoundingClientRect();
+      if (spec.layout === 'freeform' && rect && rect.width > 0) {
+        const startSvgX = ((event.clientX - rect.left) / rect.width) * 512;
+        const startSvgY = ((event.clientY - rect.top) / rect.height) * 512;
+        setInlineEditId(null);
+        gestureRef.current = {
+          mode: 'marquee',
+          startSvgX,
+          startSvgY,
+          rect,
+          moved: false,
+        };
+        artboardRef.current?.setPointerCapture(event.pointerId);
+      } else {
+        onSelectLayers([]);
+        onToggleTuner(false);
+        setInlineEditId(null);
+      }
       return;
     }
 
@@ -301,8 +459,24 @@ export function StickerCanvas({
     if (!layer) return;
 
     event.stopPropagation();
-    onSelectLayer(layerId);
     setInlineEditId(null);
+
+    if (event.shiftKey) {
+      onToggleLayerSelection(layerId);
+      return;
+    }
+
+    if (
+      isGroupSelected &&
+      selectedIdSet.has(layerId) &&
+      groupBounds &&
+      spec.layout === 'freeform'
+    ) {
+      startGroupMoveGesture(event.clientX, event.clientY, event.pointerId, groupBounds);
+      return;
+    }
+
+    onSelectLayer(layerId);
 
     if (spec.layout !== 'freeform') return;
 
@@ -319,7 +493,7 @@ export function StickerCanvas({
       origY: layer.y ?? 256,
       rect,
     };
-    event.currentTarget.setPointerCapture(event.pointerId);
+    artboardRef.current?.setPointerCapture(event.pointerId);
   };
 
   const handleSvgDoubleClick = (event: React.MouseEvent<HTMLDivElement>) => {
@@ -380,6 +554,50 @@ export function StickerCanvas({
     artboardRef.current?.setPointerCapture(event.pointerId);
   };
 
+  const startGroupScaleGesture = (event: PointerEvent<SVGCircleElement>) => {
+    if (!groupBounds || selectedLayers.length < 2) return;
+    const rect = artboardRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0) return;
+    event.stopPropagation();
+    onSnapshotHistory();
+    const pt = {
+      x: ((event.clientX - rect.left) / rect.width) * 512,
+      y: ((event.clientY - rect.top) / rect.height) * 512,
+    };
+    const startDist = Math.max(16, Math.hypot(pt.x - groupBounds.cx, pt.y - groupBounds.cy));
+    gestureRef.current = {
+      mode: 'scale-group',
+      origins: captureGroupOrigins(),
+      centerX: groupBounds.cx,
+      centerY: groupBounds.cy,
+      startDist,
+      rect,
+    };
+    artboardRef.current?.setPointerCapture(event.pointerId);
+  };
+
+  const startGroupRotateGesture = (event: PointerEvent<SVGCircleElement>) => {
+    if (!groupBounds || selectedLayers.length < 2) return;
+    const rect = artboardRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0) return;
+    event.stopPropagation();
+    onSnapshotHistory();
+    const pt = {
+      x: ((event.clientX - rect.left) / rect.width) * 512,
+      y: ((event.clientY - rect.top) / rect.height) * 512,
+    };
+    const startAngle = Math.atan2(pt.y - groupBounds.cy, pt.x - groupBounds.cx);
+    gestureRef.current = {
+      mode: 'rotate-group',
+      origins: captureGroupOrigins(),
+      centerX: groupBounds.cx,
+      centerY: groupBounds.cy,
+      startAngle,
+      rect,
+    };
+    artboardRef.current?.setPointerCapture(event.pointerId);
+  };
+
   const flushPointerMove = () => {
     rafIdRef.current = null;
     const g = gestureRef.current;
@@ -401,6 +619,33 @@ export function StickerCanvas({
         prev.x === snapX && prev.y === snapY ? prev : { x: snapX, y: snapY },
       );
       onUpdateLayerLive(g.layerId, { x: Math.round(nextX), y: Math.round(nextY) });
+    } else if (g.mode === 'move-group') {
+      const rawDx = ((pointer.clientX - g.startClientX) / rect.width) * 512;
+      const rawDy = ((pointer.clientY - g.startClientY) / rect.height) * 512;
+      if (!g.moved && Math.hypot(rawDx, rawDy) < 1.5) return;
+      g.moved = true;
+      if (!g.historySnapshotted) {
+        g.historySnapshotted = true;
+        onSnapshotHistory();
+      }
+      const clamped = clampGroupDelta(g.origins, rawDx, rawDy, {
+        groupCenterX: g.groupCenterX,
+        groupCenterY: g.groupCenterY,
+        snapThreshold: 7,
+      });
+      setSnapGuides((prev) =>
+        prev.x === clamped.snapX && prev.y === clamped.snapY
+          ? prev
+          : { x: clamped.snapX, y: clamped.snapY },
+      );
+      const patches: Record<string, Record<string, unknown>> = {};
+      for (const origin of g.origins) {
+        patches[origin.id] = {
+          x: Math.round(origin.x + clamped.dx),
+          y: Math.round(origin.y + clamped.dy),
+        };
+      }
+      onUpdateLayersLive(patches);
     } else if (g.mode === 'scale') {
       const ptX = ((pointer.clientX - rect.left) / rect.width) * 512;
       const ptY = ((pointer.clientY - rect.top) / rect.height) * 512;
@@ -408,6 +653,12 @@ export function StickerCanvas({
       const ratio = dist / g.startDist;
       const nextScale = Math.max(0.4, Math.min(2.2, Number((g.origScale * ratio).toFixed(2))));
       onUpdateLayerLive(g.layerId, { scale: nextScale });
+    } else if (g.mode === 'scale-group') {
+      const ptX = ((pointer.clientX - rect.left) / rect.width) * 512;
+      const ptY = ((pointer.clientY - rect.top) / rect.height) * 512;
+      const dist = Math.max(12, Math.hypot(ptX - g.centerX, ptY - g.centerY));
+      const ratio = dist / g.startDist;
+      onUpdateLayersLive(computeGroupScalePatches(g.origins, g.centerX, g.centerY, ratio));
     } else if (g.mode === 'rotate') {
       const ptX = ((pointer.clientX - rect.left) / rect.width) * 512;
       const ptY = ((pointer.clientY - rect.top) / rect.height) * 512;
@@ -418,6 +669,22 @@ export function StickerCanvas({
       while (nextRot < -180) nextRot += 360;
       if (Math.abs(nextRot) <= 5) nextRot = 0;
       onUpdateLayerLive(g.layerId, { rotation: nextRot });
+    } else if (g.mode === 'rotate-group') {
+      const ptX = ((pointer.clientX - rect.left) / rect.width) * 512;
+      const ptY = ((pointer.clientY - rect.top) / rect.height) * 512;
+      const curAngle = Math.atan2(ptY - g.centerY, ptX - g.centerX);
+      const deltaDeg = ((curAngle - g.startAngle) * 180) / Math.PI;
+      onUpdateLayersLive(computeGroupRotatePatches(g.origins, g.centerX, g.centerY, deltaDeg));
+    } else if (g.mode === 'marquee') {
+      const curX = Math.max(0, Math.min(512, ((pointer.clientX - rect.left) / rect.width) * 512));
+      const curY = Math.max(0, Math.min(512, ((pointer.clientY - rect.top) / rect.height) * 512));
+      if (!g.moved && Math.hypot(curX - g.startSvgX, curY - g.startSvgY) < 6) return;
+      g.moved = true;
+      const nextMarquee = { x1: g.startSvgX, y1: g.startSvgY, x2: curX, y2: curY };
+      setMarqueeRect(nextMarquee);
+      const hitIds = findLayersInMarquee(allLayerBoxes, nextMarquee);
+      onSelectLayers(hitIds);
+      onToggleTuner(false);
     }
   };
 
@@ -434,10 +701,19 @@ export function StickerCanvas({
       window.cancelAnimationFrame(rafIdRef.current);
       rafIdRef.current = null;
     }
-    pendingPointerRef.current = null;
-    if (gestureRef.current) {
+    if (pendingPointerRef.current) {
+      flushPointerMove();
+    }
+    const activeGesture = gestureRef.current;
+    if (activeGesture) {
+      if (activeGesture.mode === 'marquee' && !activeGesture.moved) {
+        onSelectLayers([]);
+        onToggleTuner(false);
+        setInlineEditId(null);
+      }
       gestureRef.current = null;
       setSnapGuides({ x: false, y: false });
+      setMarqueeRect(null);
     }
   };
 
@@ -456,7 +732,7 @@ export function StickerCanvas({
       onDrop={handleDrop}
       onClick={(e) => {
         if (e.target === e.currentTarget) {
-          onSelectLayer(null);
+          onSelectLayers([]);
           onToggleTuner(false);
           setInlineEditId(null);
         }
@@ -464,7 +740,75 @@ export function StickerCanvas({
     >
       {/* Top Contextual Floating Selection Pill */}
       <div className="stage-top-area">
-        {selectedLayer ? (
+        {isGroupSelected && groupBounds ? (
+          <div className="selection-pill selection-pill-group">
+            <span className="selection-pill-label group-pill-badge">
+              <Group size={13} aria-hidden="true" />
+              <span>
+                {allSelected
+                  ? `All ${selectedLayers.length} stickers`
+                  : `${selectedLayers.length} grouped`}
+              </span>
+            </span>
+            <button
+              type="button"
+              className="sel-btn"
+              onClick={() =>
+                onTranslateLayers(
+                  selectedLayerIds,
+                  Math.round(256 - groupBounds.cx),
+                  Math.round(256 - groupBounds.cy),
+                )
+              }
+              title="Center grouped stickers on canvas"
+            >
+              <Crosshair size={13} />
+              <span>Center</span>
+            </button>
+            {!allSelected && (
+              <button
+                type="button"
+                className="sel-btn"
+                onClick={onSelectAllLayers}
+                title="Select all stickers on canvas (⌘A)"
+              >
+                <Group size={13} />
+                <span>All</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="sel-btn"
+              disabled={spec.layers.length >= 16}
+              onClick={() => onDuplicateLayers(selectedLayerIds)}
+              title="Duplicate group (⌘D)"
+            >
+              <Copy size={13} />
+            </button>
+            <button
+              type="button"
+              className="sel-btn danger"
+              disabled={selectedLayers.length >= spec.layers.length}
+              onClick={() => onRemoveLayers(selectedLayerIds)}
+              title={
+                selectedLayers.length >= spec.layers.length
+                  ? 'Keep at least 1 sticker (use Clear to reset)'
+                  : 'Delete selected stickers (Backspace)'
+              }
+            >
+              <Trash2 size={13} />
+            </button>
+            <button
+              type="button"
+              className="sel-btn"
+              onClick={() => onSelectLayers([])}
+              title="Deselect group (Esc)"
+              aria-label="Clear group selection"
+            >
+              <X size={13} />
+            </button>
+          </div>
+        ) : selectedLayer ? (
           <div className="selection-pill">
             <span className="selection-pill-label">{LAYER_TITLES[selectedLayer.type]}</span>
             <button
@@ -645,6 +989,108 @@ export function StickerCanvas({
                   );
                 })()}
               </g>
+            )}
+
+            {/* Multi-Layer Group Bounding Box + Unified Move / Scale / Rotate Controls */}
+            {groupBounds && (
+              <g>
+                {selectedBoxes.map((box) => {
+                  const hw = (box.width * box.scale) / 2 + 4;
+                  const hh = (box.height * box.scale) / 2 + 4;
+                  return (
+                    <g
+                      key={box.id}
+                      transform={`translate(${box.x} ${box.y}) rotate(${box.rotation})`}
+                    >
+                      <rect
+                        x={-hw}
+                        y={-hh}
+                        width={hw * 2}
+                        height={hh * 2}
+                        rx="10"
+                        fill="none"
+                        stroke="rgba(255, 212, 59, 0.55)"
+                        strokeWidth="1.6"
+                        strokeDasharray="4 4"
+                      />
+                    </g>
+                  );
+                })}
+                <rect
+                  x={groupBounds.minX}
+                  y={groupBounds.minY}
+                  width={groupBounds.width}
+                  height={groupBounds.height}
+                  rx="18"
+                  fill="rgba(255, 212, 59, 0.08)"
+                  stroke="#FFD43B"
+                  strokeWidth="3"
+                  strokeDasharray="8 5"
+                  className="group-drag-area"
+                  onPointerDown={handleGroupBoxPointerDown}
+                />
+                {/* Group Rotate Stem + Lollipop Knob */}
+                <line
+                  x1={groupBounds.cx}
+                  y1={groupBounds.minY}
+                  x2={groupBounds.cx}
+                  y2={groupBounds.minY - 24}
+                  stroke="#23202A"
+                  strokeWidth="2.5"
+                />
+                <circle
+                  cx={groupBounds.cx}
+                  cy={groupBounds.minY - 28}
+                  r="10.5"
+                  fill="#FF5C93"
+                  stroke="#23202A"
+                  strokeWidth="2.5"
+                  className="handle-rotate"
+                  onPointerDown={startGroupRotateGesture}
+                />
+                <circle
+                  cx={groupBounds.cx}
+                  cy={groupBounds.minY - 28}
+                  r="24"
+                  fill="transparent"
+                  className="handle-rotate"
+                  onPointerDown={startGroupRotateGesture}
+                />
+                {/* Group Scale Corner Knob */}
+                <circle
+                  cx={groupBounds.maxX}
+                  cy={groupBounds.maxY}
+                  r="11"
+                  fill="#FFD43B"
+                  stroke="#23202A"
+                  strokeWidth="2.5"
+                  className="handle-knob"
+                  onPointerDown={startGroupScaleGesture}
+                />
+                <circle
+                  cx={groupBounds.maxX}
+                  cy={groupBounds.maxY}
+                  r="24"
+                  fill="transparent"
+                  className="handle-knob"
+                  onPointerDown={startGroupScaleGesture}
+                />
+              </g>
+            )}
+
+            {/* Drag-to-Select Marquee Rectangle */}
+            {marqueeRect && (
+              <rect
+                x={Math.min(marqueeRect.x1, marqueeRect.x2)}
+                y={Math.min(marqueeRect.y1, marqueeRect.y2)}
+                width={Math.abs(marqueeRect.x2 - marqueeRect.x1)}
+                height={Math.abs(marqueeRect.y2 - marqueeRect.y1)}
+                rx="10"
+                fill="rgba(255, 212, 59, 0.16)"
+                stroke="#FFD43B"
+                strokeWidth="2.2"
+                strokeDasharray="6 4"
+              />
             )}
           </svg>
 
@@ -1117,6 +1563,18 @@ export function StickerCanvas({
           aria-label="Sync live CoinGecko prices"
         >
           <RefreshCw size={13} className={loadingSources ? 'spin' : ''} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className={`finish-pill-btn group-select-btn ${allSelected ? 'active' : ''}`}
+          onClick={onToggleSelectAllLayers}
+          disabled={visibleLayers.length === 0}
+          title={allSelected ? 'Deselect group (Esc)' : 'Select all stickers as a group (⌘A)'}
+          aria-label={allSelected ? 'Deselect all stickers' : 'Select all stickers as a group'}
+          aria-pressed={allSelected}
+        >
+          <Group size={13} style={{ verticalAlign: '-2px', marginRight: 3 }} aria-hidden="true" />
+          <span>{allSelected ? `All (${visibleLayers.length})` : 'Select All'}</span>
         </button>
 
         <div className="dock-divider" />

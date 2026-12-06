@@ -195,7 +195,7 @@ export function App() {
         else if (botModalTab) setBotModalTab(null);
         else if (mobileDrawerOpen) setMobileDrawerOpen(false);
         else {
-          studio.setSelectedLayerId(null);
+          studio.setSelectedLayerIds([]);
           studio.setTunerOpen(false);
         }
         return;
@@ -206,33 +206,42 @@ export function App() {
       }
 
       const mod = event.metaKey || event.ctrlKey;
-      if (mod && event.key.toLowerCase() === 'z') {
+      if (mod && event.key.toLowerCase() === 'a') {
+        event.preventDefault();
+        studio.selectAllLayers();
+      } else if (mod && event.key.toLowerCase() === 'z') {
         event.preventDefault();
         if (event.shiftKey) studio.redo();
         else studio.undo();
-      } else if (mod && event.key.toLowerCase() === 'd' && studio.selectedLayerId) {
+      } else if (mod && event.key.toLowerCase() === 'd' && studio.selectedLayerIds.length > 0) {
         event.preventDefault();
-        studio.duplicateLayer(studio.selectedLayerId);
+        if (studio.selectedLayerIds.length > 1) {
+          studio.duplicateLayers(studio.selectedLayerIds);
+        } else if (studio.selectedLayerId) {
+          studio.duplicateLayer(studio.selectedLayerId);
+        }
       } else if (mod && event.key.toLowerCase() === 'e') {
         event.preventDefault();
         void handleExport('webp');
-      } else if ((event.key === 'Backspace' || event.key === 'Delete') && studio.selectedLayerId) {
-        event.preventDefault();
-        studio.removeLayer(studio.selectedLayerId);
       } else if (
-        studio.selectedLayerId &&
+        (event.key === 'Backspace' || event.key === 'Delete') &&
+        studio.selectedLayerIds.length > 0
+      ) {
+        event.preventDefault();
+        if (studio.selectedLayerIds.length > 1) {
+          studio.removeLayers(studio.selectedLayerIds);
+        } else if (studio.selectedLayerId) {
+          studio.removeLayer(studio.selectedLayerId);
+        }
+      } else if (
+        studio.selectedLayerIds.length > 0 &&
         ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)
       ) {
         event.preventDefault();
-        const layer = studio.spec.layers.find((l) => l.id === studio.selectedLayerId);
-        if (!layer) return;
         const step = event.shiftKey ? 12 : 4;
         const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
         const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0;
-        studio.updateLayer(layer.id, {
-          x: Math.max(36, Math.min(476, (layer.x ?? 256) + dx)),
-          y: Math.max(36, Math.min(476, (layer.y ?? 256) + dy)),
-        });
+        studio.translateLayers(studio.selectedLayerIds, dx, dy);
       }
     };
 
@@ -325,6 +334,7 @@ export function App() {
           spec={studio.spec}
           resolvedSources={studio.resolvedSources}
           selectedLayerId={studio.selectedLayerId}
+          selectedLayerIds={studio.selectedLayerIds}
           tunerOpen={studio.tunerOpen}
           mat={studio.mat}
           showGuides={studio.showGuides}
@@ -333,15 +343,23 @@ export function App() {
           loadingSources={studio.loadingSources}
           bursts={studio.bursts}
           onSelectLayer={studio.setSelectedLayerId}
+          onSelectLayers={studio.setSelectedLayerIds}
+          onToggleLayerSelection={studio.toggleLayerSelection}
+          onSelectAllLayers={studio.selectAllLayers}
+          onToggleSelectAllLayers={studio.toggleSelectAllLayers}
           onToggleTuner={(open) =>
             studio.setTunerOpen((prev) => (open === undefined ? !prev : open))
           }
           onDropPayload={studio.ensureSourceAndDrop}
           onSnapshotHistory={studio.snapshotHistory}
           onUpdateLayerLive={studio.updateLayerLive}
+          onUpdateLayersLive={studio.updateLayersLive}
+          onTranslateLayers={studio.translateLayers}
           onUpdateLayer={studio.updateLayer}
           onDuplicateLayer={studio.duplicateLayer}
+          onDuplicateLayers={studio.duplicateLayers}
           onRemoveLayer={studio.removeLayer}
+          onRemoveLayers={studio.removeLayers}
           onShiftLayerOrder={studio.shiftLayerOrder}
           onUndo={studio.undo}
           onRedo={studio.redo}
