@@ -800,13 +800,8 @@ export function StickerCanvas({
             <button
               type="button"
               className="sel-btn danger"
-              disabled={selectedLayers.length >= spec.layers.length}
               onClick={() => onRemoveLayers(selectedLayerIds)}
-              title={
-                selectedLayers.length >= spec.layers.length
-                  ? 'Keep at least 1 sticker (use Clear to reset)'
-                  : 'Delete selected stickers (Backspace)'
-              }
+              title="Delete selected stickers (Backspace)"
             >
               <Trash2 size={13} />
             </button>
@@ -860,12 +855,26 @@ export function StickerCanvas({
             <button
               type="button"
               className="sel-btn danger"
-              disabled={spec.layers.length <= 1}
               onClick={() => onRemoveLayer(selectedLayer.id)}
               title="Delete (Backspace)"
             >
               <Trash2 size={13} />
             </button>
+          </div>
+        ) : spec.layers.length === 0 ? (
+          <div className="helper-hint-pill" data-testid="empty-canvas-hint">
+            <Sparkles size={14} color="#FF5C93" />
+            <span>Blank canvas. Drop a memecoin, NFT or prop in to start a fresh meme!</span>
+            {canUndo ? (
+              <button
+                type="button"
+                className="mini-pill-btn"
+                style={{ height: 22, padding: '0 8px' }}
+                onClick={onUndo}
+              >
+                Undo
+              </button>
+            ) : null}
           </div>
         ) : fromRemix ? (
           <div className="helper-hint-pill remix-hint-pill">

@@ -8,6 +8,7 @@ import {
   formatSignedPercent,
   generateNftMemePack,
   getMemecoinTicker,
+  removeLayersById,
   type DataSourceSpec,
   type DoodleKind,
   type PaletteId,
@@ -73,6 +74,10 @@ const LEGACY_PACK_STORAGE_KEY = 'geckostamp.pack.v3';
 const XP_STORAGE_KEY = 'slapface.xp.v1';
 const LEGACY_XP_STORAGE_KEY = 'geckostamp.xp.v1';
 const MAX_HISTORY = 40;
+
+/** Shown when an export, share or pack action is tried on a canvas with no stickers. */
+export const EMPTY_CANVAS_MESSAGE = 'Canvas is empty. Drop a sticker in first ✨';
+const CANVAS_CLEARED_MESSAGE = 'Canvas cleared. Press ⌘Z to undo';
 
 function loadStoredPack(): PackEntry[] {
   try {
@@ -1180,37 +1185,27 @@ export function useStudioStore() {
 
   const removeLayer = useCallback(
     (id: string) => {
-      if (spec.layers.length <= 1) return;
-      commitSpec((prev) => {
-        if (prev.layers.length <= 1) return prev;
-        return { ...prev, layers: prev.layers.filter((l) => l.id !== id) };
-      });
+      const { clearsCanvas } = removeLayersById(spec, [id]);
+      commitSpec((prev) => removeLayersById(prev, [id]).spec);
       setSelectedLayerIds((prev) => prev.filter((item) => item !== id));
       if (selectedLayerId === id) {
         setTunerOpen(false);
       }
+      if (clearsCanvas) showToast(CANVAS_CLEARED_MESSAGE);
     },
-    [commitSpec, selectedLayerId, spec.layers.length],
+    [commitSpec, selectedLayerId, showToast, spec],
   );
 
   const removeLayers = useCallback(
     (ids: string[]) => {
       if (ids.length === 0) return;
-      const idSet = new Set(ids);
-      const remainingCount = spec.layers.filter((l) => !idSet.has(l.id)).length;
-      if (remainingCount < 1) {
-        showToast('Keep at least 1 sticker on canvas (use Clear to reset)');
-        return;
-      }
-      commitSpec((prev) => {
-        const nextLayers = prev.layers.filter((l) => !idSet.has(l.id));
-        if (nextLayers.length < 1) return prev;
-        return { ...prev, layers: nextLayers };
-      });
+      const { clearsCanvas } = removeLayersById(spec, ids);
+      commitSpec((prev) => removeLayersById(prev, ids).spec);
       setSelectedLayerIds([]);
       setTunerOpen(false);
+      if (clearsCanvas) showToast(CANVAS_CLEARED_MESSAGE);
     },
-    [commitSpec, showToast, spec.layers],
+    [commitSpec, showToast, spec],
   );
 
   const duplicateLayer = useCallback(
@@ -1439,6 +1434,10 @@ export function useStudioStore() {
   );
 
   const addCurrentToPack = useCallback(() => {
+    if (spec.layers.length === 0) {
+      showToast(EMPTY_CANVAS_MESSAGE);
+      return;
+    }
     const entry: PackEntry = {
       id: `pack-${Date.now().toString(36)}`,
       spec: structuredClone(spec),

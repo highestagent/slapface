@@ -17,7 +17,12 @@ import {
   renderStickerDownload,
   triggerBlobDownload,
 } from './lib/api';
-import { useStudioStore, type BoxTab, type DragDropPayload } from './state/useStudioStore';
+import {
+  EMPTY_CANVAS_MESSAGE,
+  useStudioStore,
+  type BoxTab,
+  type DragDropPayload,
+} from './state/useStudioStore';
 
 const BotDeployModal = lazy(() =>
   import('./components/BotDeployModal').then((m) => ({ default: m.BotDeployModal })),
@@ -90,8 +95,17 @@ export function App() {
     }
   }, [ensureMemecoins, ensureTopCoins, studio.activeTab, vsCurrency]);
 
+  /** Exports and shares need at least one sticker; nudge instead of failing on an empty canvas. */
+  const canvasIsEmpty = studio.spec.layers.length === 0;
+  const guardEmptyCanvas = useCallback(() => {
+    if (!canvasIsEmpty) return false;
+    studio.showToast(EMPTY_CANVAS_MESSAGE);
+    return true;
+  }, [canvasIsEmpty, studio]);
+
   const handleExport = useCallback(
     async (format: ExportFormat) => {
+      if (guardEmptyCanvas()) return;
       setExporting(true);
       try {
         const targetSize = format === 'gif' || format === 'awebp' ? 384 : 512;
@@ -116,7 +130,7 @@ export function App() {
         setExporting(false);
       }
     },
-    [studio],
+    [guardEmptyCanvas, studio],
   );
 
   const resolveShortShareUrl = useCallback(async (): Promise<{
@@ -161,6 +175,7 @@ export function App() {
   }, [studio.spec]);
 
   const handleCopyRemixUrl = useCallback(async () => {
+    if (guardEmptyCanvas()) return;
     setExporting(true);
     try {
       const { url, id } = await resolveShortShareUrl();
@@ -176,9 +191,10 @@ export function App() {
     } finally {
       setExporting(false);
     }
-  }, [resolveShortShareUrl, studio]);
+  }, [guardEmptyCanvas, resolveShortShareUrl, studio]);
 
   const handleCopyPng = useCallback(async () => {
+    if (guardEmptyCanvas()) return;
     setExporting(true);
     try {
       const blob = await renderStickerDownload(studio.spec, 'png', 512);
@@ -195,9 +211,10 @@ export function App() {
     } finally {
       setExporting(false);
     }
-  }, [handleExport, studio]);
+  }, [guardEmptyCanvas, handleExport, studio]);
 
   const handleShareX = useCallback(async () => {
+    if (guardEmptyCanvas()) return;
     const isPublicHost = !window.location.hostname.includes('localhost');
     const [shareResult] = await Promise.all([
       isPublicHost ? resolveShortShareUrl() : Promise.resolve({ url: '', id: null }),
@@ -234,7 +251,7 @@ export function App() {
     }
     const text = encodeURIComponent(lines.join('\n'));
     window.open(`https://x.com/intent/tweet?text=${text}`, '_blank', 'noopener,noreferrer');
-  }, [handleCopyPng, resolveShortShareUrl, studio.resolvedSources, studio.spec]);
+  }, [guardEmptyCanvas, handleCopyPng, resolveShortShareUrl, studio.resolvedSources, studio.spec]);
 
   const handleQuickAdd = useCallback(
     (payload: DragDropPayload) => {

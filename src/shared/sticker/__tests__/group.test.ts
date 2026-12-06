@@ -6,6 +6,9 @@ import {
   computeGroupScalePatches,
   computeLayerAabb,
   findLayersInMarquee,
+  removeLayersById,
+  renderStickerSvg,
+  STARTER_RECIPES,
   type LayerBounds,
 } from '../index.js';
 
@@ -95,5 +98,31 @@ describe('group selection geometry and transforms', () => {
       'b',
     ]);
     expect(findLayersInMarquee(sampleBoxes, { x1: 10, y1: 10, x2: 40, y2: 40 })).toEqual([]);
+  });
+
+  describe('removeLayersById', () => {
+    const spec = STARTER_RECIPES[0]!.spec;
+    const allIds = spec.layers.map((layer) => layer.id);
+
+    it('removes every selected layer, leaving an empty canvas that still renders', () => {
+      expect(allIds.length).toBeGreaterThan(1);
+      const result = removeLayersById(spec, allIds);
+      expect(result.removed).toBe(allIds.length);
+      expect(result.clearsCanvas).toBe(true);
+      expect(result.spec.layers).toEqual([]);
+      expect(result.spec.title).toBe(spec.title);
+      expect(spec.layers).toHaveLength(allIds.length);
+      expect(renderStickerSvg(result.spec, {}, { size: 256 })).toContain('<svg');
+    });
+
+    it('keeps unselected layers and leaves the spec untouched for unknown ids', () => {
+      const partial = removeLayersById(spec, allIds.slice(1));
+      expect(partial.clearsCanvas).toBe(false);
+      expect(partial.spec.layers.map((layer) => layer.id)).toEqual([allIds[0]]);
+
+      const noop = removeLayersById(spec, ['missing']);
+      expect(noop).toEqual({ spec, removed: 0, clearsCanvas: false });
+      expect(noop.spec).toBe(spec);
+    });
   });
 });

@@ -244,3 +244,18 @@ export function findLayersInMarquee(
   }
   return hits;
 }
+
+/**
+ * Removes the given layers from a spec. Removing every layer is allowed and leaves an empty
+ * canvas in the studio (the API still needs at least one layer to render, share or pack).
+ */
+export function removeLayersById<T extends { layers: readonly { id: string }[] }>(
+  spec: T,
+  ids: Iterable<string>,
+): { spec: T; removed: number; clearsCanvas: boolean } {
+  const idSet = new Set(ids);
+  const layers = spec.layers.filter((layer) => !idSet.has(layer.id));
+  const removed = spec.layers.length - layers.length;
+  if (removed === 0) return { spec, removed, clearsCanvas: false };
+  return { spec: { ...spec, layers }, removed, clearsCanvas: layers.length === 0 };
+}
