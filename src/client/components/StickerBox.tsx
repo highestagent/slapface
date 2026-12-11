@@ -344,23 +344,30 @@ export const StickerBox = memo(function StickerBox({
   const [onchainPools, setOnchainPools] = useState<OnchainPoolItem[]>([]);
   const [searchingCoins, setSearchingCoins] = useState(false);
 
-  /** Checks the token trades on Solana, then copies and opens its Blink (Solana Action) link. */
+  /**
+   * Checks the token trades on Solana, then copies its SlapFace /coin link. /actions.json maps
+   * /coin/* to the Solana Action, so Blink-aware wallets and clients render it as a Blink.
+   */
   const handleShareBlink = async (query: string) => {
     setSharingBlink(true);
     setBlinkNote(null);
     try {
-      const actionUrl = `${window.location.origin}/api/actions/raid/${encodeURIComponent(query)}`;
-      const res = await fetch(actionUrl);
+      const origin = window.location.origin;
+      const res = await fetch(`${origin}/api/actions/raid/${encodeURIComponent(query)}`);
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { message?: string } | null;
         setBlinkNote(body?.message ?? 'This token cannot be shared as a Blink.');
         return;
       }
-      const blinkUrl = `https://dial.to/?action=solana-action:${encodeURIComponent(actionUrl)}`;
-      await navigator.clipboard.writeText(blinkUrl).catch(() => undefined);
-      window.open(blinkUrl, '_blank', 'noopener,noreferrer');
+      const blinkUrl = `${origin}/coin/${encodeURIComponent(query)}`;
+      const copied = await navigator.clipboard
+        .writeText(blinkUrl)
+        .then(() => true)
+        .catch(() => false);
       setBlinkNote(
-        'Blink link copied. Post it on X: it unfurls as the live sticker with Buy buttons.',
+        copied
+          ? `Blink link copied: ${blinkUrl}. Blink-aware wallets show it as the live sticker with Buy buttons.`
+          : `Your Blink link: ${blinkUrl}`,
       );
     } catch {
       setBlinkNote('Could not build the Blink. Try again shortly.');

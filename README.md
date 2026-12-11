@@ -140,7 +140,7 @@ Bring SlapFace into the chats where raids actually happen. The studio's **Bots**
 
 Any Solana token's raid sticker can travel as a **Blink** (a [Solana Action](https://solana.com/docs/advanced/actions)): a link that unfurls on X and in Blink-aware wallets as the live sticker with **Buy** buttons.
 
-- **In the studio:** resolve a token in the CA Raid Kit, then press **Share as Solana Blink**. SlapFace checks that the token trades on Solana, copies the Blink link and opens it on [dial.to](https://dial.to).
+- **In the studio:** resolve a token in the CA Raid Kit, then press **Share as Solana Blink**. SlapFace checks that the token trades on Solana and copies its `slapface.vercel.app/coin/<token>` link. `/actions.json` maps that link to the Solana Action, so Blink-aware wallets and clients render it as the Blink, and anyone else lands on the sticker in the studio.
 - **What the viewer sees:** the live raid sticker as the card image, the price and 24h move from CoinGecko, and buttons to buy with 0.1, 0.5 or 1 SOL, or a custom amount.
 - **What happens on Buy:** SlapFace asks Jupiter for the best SOL → token route and returns an **unsigned** swap transaction for the viewer's own wallet. The wallet shows and simulates it; the viewer decides whether to sign. SlapFace never holds keys or funds.
 - **Solana only:** tokens with no Solana deployment (for example PEPE on Ethereum) get a clear "Solana tokens only" message instead of a Blink.
@@ -151,7 +151,7 @@ Any Solana token's raid sticker can travel as a **Blink** (a [Solana Action](htt
 | `GET /api/actions/raid/:token`                   | Blink metadata: live sticker icon, title, and buy buttons                               |
 | `POST /api/actions/raid/:token/buy?amount=<SOL>` | Body `{ "account": "<wallet>" }` → unsigned Jupiter swap transaction                    |
 
-`:token` accepts a CoinGecko id (`dogwifcoin`), a ticker, a Solana mint, or `solana:<mint>`. To make SlapFace links unfurl as Blinks directly on X, register the domain with Dialect's Blinks registry; until then, share the `dial.to` link the studio copies.
+`:token` accepts a CoinGecko id (`dogwifcoin`), a ticker, a Solana mint, or `solana:<mint>`. To make SlapFace links unfurl as Blinks directly on X, register the domain with Dialect's Blinks registry.
 
 ---
 
