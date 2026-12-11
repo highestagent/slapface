@@ -6,7 +6,7 @@
 
 ### Turn any coin, NFT, or contract address into a live, animated meme sticker, then take it to X, Telegram, and Discord.
 
-**[Open the studio →](https://slapface.vercel.app)** · [Memecoin raids](#memecoin-raid-kit) · [NFT memes](#nft-meme-engine) · [Remix links](#share-links-and-remixes) · [Bots](#slapface-bots) · [AI agents (MCP)](#mcp-server) · [Self-host](#run-it-yourself)
+**[Open the studio →](https://slapface.vercel.app)** · [Memecoin raids](#memecoin-raid-kit) · [NFT memes](#nft-meme-engine) · [Remix links](#share-links-and-remixes) · [Bots](#slapface-bots) · [AI agents (MCP)](#mcp-server) · [CoinGecko API](#how-coingecko-api-is-used) · [Solana](#how-solana-is-used) · [Self-host](#run-it-yourself)
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fhighestagent%2Fslapface)
 &nbsp;
@@ -271,6 +271,31 @@ npm start              # serves the API and the built studio on http://localhost
 - **One renderer everywhere.** `renderStickerSvg` in [`src/shared/sticker/renderer.ts`](./src/shared/sticker/renderer.ts) turns a `StickerSpec` plus live data into SVG. The studio draws that SVG directly. The server rasterizes it with `@resvg/resvg-js` (PNG), `sharp` (WebP and animated WebP), and `gifenc` (GIF). Bots and share cards use the same path, so every surface is pixel-identical.
 - **Live data layer.** A cached CoinGecko client handles coins, NFTs, trending, global, and memecoin categories, plus GeckoTerminal for onchain tokens. Artwork is inlined as Base64 so exports are fully self-contained.
 - **Stack:** React 19 + Vite (studio), Hono on Node (API), Zod schemas shared by client and server, Vercel Functions + Blob + Cron in production.
+
+---
+
+## How CoinGecko API is used
+
+CoinGecko is SlapFace's entire data layer. Every number on a sticker comes from it at render time. The client lives in [`src/server/services/coingecko.ts`](./src/server/services/coingecko.ts) and works with a Demo or Pro key, or keyless.
+
+| Endpoint                                                                | What it powers                                                                                                      |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `/search`, `/coins/markets`, `/coins/{id}`                              | Ticker and name lookup, live price, 24h move and market cap on raid stickers, MCAP milestones, the Flippening Arena |
+| `/coins/{id}/market_chart`                                              | 7-day sparklines and Chart Flex stickers                                                                            |
+| `/nfts/list`, `/nfts/markets`, `/nfts/{id}`                             | The NFT gallery (sorted by cap, volume, or what's hot, filtered by chain), floor prices, Floor Battles, Auto-Mood   |
+| `/search/trending`, `/global`                                           | Trending picks and market-mood widgets                                                                              |
+| `/onchain/search/pools`, `/onchain/networks/{network}/tokens/{address}` | GeckoTerminal lookup for raw contract addresses and brand-new tokens that aren't listed on CoinGecko yet            |
+
+Responses are cached server-side (60 s for markets and onchain data, 90–180 s for coin detail, trending and charts, 2–5 min for NFTs and search), so stickers stay fresh without wasting rate limit. The same data feeds the Telegram and Discord bots, share-link cards, and the MCP server. Every sticker carries a "Powered by CoinGecko" credit.
+
+## How Solana is used
+
+SlapFace reads Solana onchain data through CoinGecko's GeckoTerminal endpoints:
+
+- **Any Solana token, even minutes old.** Paste a Solana mint address (or `solana:<mint>`) and SlapFace finds it in GeckoTerminal's Solana DEX pools and reads the live price, 24h move, volume and liquidity, so a token can get a sticker before it's listed anywhere.
+- **Solana memecoins up front.** WIF, BONK and POPCAT are one-tap quick picks in the studio, and the raid kit, milestone and flippening stickers work for any Solana token.
+- **Solana NFTs.** The NFT gallery has a Solana filter that lists Solana collections with their live floors.
+- **In the chat.** The Telegram bot's `/raid` command accepts Solana contract addresses directly, so a community can make raid stickers for its token without leaving the group.
 
 ---
 
