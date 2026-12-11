@@ -6,7 +6,7 @@
 
 ### Turn any coin, NFT, or contract address into a live, animated meme sticker, then take it to X, Telegram, and Discord.
 
-**[Open the studio →](https://slapface.vercel.app)** · [Memecoin raids](#memecoin-raid-kit) · [NFT memes](#nft-meme-engine) · [Remix links](#share-links-and-remixes) · [Bots](#slapface-bots) · [AI agents (MCP)](#mcp-server) · [CoinGecko API](#how-coingecko-api-is-used) · [Solana](#how-solana-is-used) · [Self-host](#run-it-yourself)
+**[Open the studio →](https://slapface.vercel.app)** · [Memecoin raids](#memecoin-raid-kit) · [NFT memes](#nft-meme-engine) · [Remix links](#share-links-and-remixes) · [Bots](#slapface-bots) · [Solana Blinks](#solana-blinks) · [AI agents (MCP)](#mcp-server) · [CoinGecko API](#how-coingecko-api-is-used) · [Solana](#how-solana-is-used) · [Self-host](#run-it-yourself)
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fhighestagent%2Fslapface)
 &nbsp;
@@ -133,6 +133,25 @@ Bring SlapFace into the chats where raids actually happen. The studio's **Bots**
 
 - **Telegram sticker packs in one click.** Stickers are rasterized to 512×512 transparent WebP and published as an installable `t.me/addstickers/<pack>_by_<bot>` link, from the studio's _Push Pack to Telegram_ or from `/pack` and `/raidpack` in chat.
 - **Discord** uses native slash commands with Ed25519 request verification.
+
+---
+
+## Solana Blinks
+
+Any Solana token's raid sticker can travel as a **Blink** (a [Solana Action](https://solana.com/docs/advanced/actions)): a link that unfurls on X and in Blink-aware wallets as the live sticker with **Buy** buttons.
+
+- **In the studio:** resolve a token in the CA Raid Kit, then press **Share as Solana Blink**. SlapFace checks that the token trades on Solana, copies the Blink link and opens it on [dial.to](https://dial.to).
+- **What the viewer sees:** the live raid sticker as the card image, the price and 24h move from CoinGecko, and buttons to buy with 0.1, 0.5 or 1 SOL, or a custom amount.
+- **What happens on Buy:** SlapFace asks Jupiter for the best SOL → token route and returns an **unsigned** swap transaction for the viewer's own wallet. The wallet shows and simulates it; the viewer decides whether to sign. SlapFace never holds keys or funds.
+- **Solana only:** tokens with no Solana deployment (for example PEPE on Ethereum) get a clear "Solana tokens only" message instead of a Blink.
+
+| Endpoint                                         | Purpose                                                                                 |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `GET /actions.json`                              | Maps `/coin/*` share links to the Action API, so Blink clients recognise SlapFace links |
+| `GET /api/actions/raid/:token`                   | Blink metadata: live sticker icon, title, and buy buttons                               |
+| `POST /api/actions/raid/:token/buy?amount=<SOL>` | Body `{ "account": "<wallet>" }` → unsigned Jupiter swap transaction                    |
+
+`:token` accepts a CoinGecko id (`dogwifcoin`), a ticker, a Solana mint, or `solana:<mint>`. To make SlapFace links unfurl as Blinks directly on X, register the domain with Dialect's Blinks registry; until then, share the `dial.to` link the studio copies.
 
 ---
 
@@ -291,6 +310,8 @@ Responses are cached server-side (60 s for markets and onchain data, 90–180 s 
 ## How Solana is used
 
 SlapFace reads Solana onchain data through CoinGecko's GeckoTerminal endpoints:
+
+- **Blinks with Jupiter swaps.** Every Solana token's sticker can be shared as a Solana Action / Blink with Buy buttons. SlapFace resolves the token's Solana mint from CoinGecko (`platforms.solana`) or GeckoTerminal, then returns an unsigned Jupiter SOL → token swap for the viewer's wallet to sign. See [Solana Blinks](#solana-blinks).
 
 - **Any Solana token, even minutes old.** Paste a Solana mint address (or `solana:<mint>`) and SlapFace finds it in GeckoTerminal's Solana DEX pools and reads the live price, 24h move, volume and liquidity, so a token can get a sticker before it's listed anywhere.
 - **Solana memecoins up front.** WIF, BONK and POPCAT are one-tap quick picks in the studio, and the raid kit, milestone and flippening stickers work for any Solana token.

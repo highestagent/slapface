@@ -967,6 +967,36 @@ export class CoinGeckoClient {
    * - Ticker / alias (`$PEPE`, `wif`, `bonk`, `spx6900`, `dogecoin`, etc.) via CoinGecko
    * - Fallback to GeckoTerminal DEX search for brand-new unlisted memecoins
    */
+  /**
+   * Solana SPL mint address for a CoinGecko coin, from the coin's `platforms.solana` entry.
+   * Returns null when the coin has no Solana deployment.
+   */
+  async getSolanaMint(id: string): Promise<string | null> {
+    const normalizedId = id.trim().toLowerCase();
+    return this.cache.getOrLoad(`coin-solana-mint:${normalizedId}`, TTL.coinDetail, async () => {
+      interface RawCoinPlatforms {
+        platforms?: Record<string, string | null>;
+        detail_platforms?: Record<string, { contract_address?: string | null } | null>;
+      }
+      const raw = await this.requestJson<RawCoinPlatforms>(
+        `/coins/${encodeURIComponent(normalizedId)}`,
+        {
+          localization: false,
+          tickers: false,
+          market_data: false,
+          community_data: false,
+          developer_data: false,
+          sparkline: false,
+        },
+      );
+      const mint =
+        raw.detail_platforms?.solana?.contract_address?.trim() ||
+        raw.platforms?.solana?.trim() ||
+        '';
+      return mint || null;
+    });
+  }
+
   async resolveMemecoinTarget(rawQuery: string): Promise<ResolvedCoinData | ResolvedOnchainData> {
     const cleaned = rawQuery.trim().replace(/^\$+/, '').trim();
     if (!cleaned) {

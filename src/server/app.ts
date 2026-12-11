@@ -6,6 +6,7 @@ import { compress } from 'hono/compress';
 import { cors } from 'hono/cors';
 import { ZodError } from 'zod';
 import { createMcpHttpRoutes } from '../mcp/http.js';
+import { createActionRoutes, type ActionRoutesConfig } from './routes/actions.js';
 import { createBotRoutes, type BotRoutesConfig } from './routes/bots.js';
 import { createMarketRoutes } from './routes/market.js';
 import {
@@ -24,6 +25,7 @@ export interface AppDependencies {
   imageProxy?: ImageProxyService;
   shareStore?: ShareStore;
   bots?: BotRoutesConfig;
+  actions?: ActionRoutesConfig;
 }
 
 export function createApp(deps: AppDependencies = {}) {
@@ -42,7 +44,11 @@ export function createApp(deps: AppDependencies = {}) {
   if (!isVercel) {
     app.use('*', compress());
   }
-  app.use('/api/*', cors());
+  app.use('/api/*', async (c, next) => {
+    // Solana Actions set their own CORS + X-Action-Version headers (see routes/actions.ts).
+    if (c.req.path.startsWith('/api/actions/')) return next();
+    return cors()(c, next);
+  });
 
   app.onError((err, c) => {
     if (err instanceof ZodError) {
@@ -130,6 +136,7 @@ export function createApp(deps: AppDependencies = {}) {
     );
   });
 
+  app.route('/', createActionRoutes(coingecko, deps.actions));
   app.route('/api/v1', createMarketRoutes(coingecko, imageProxy));
   app.route('/api/v1', createStickerRoutes(coingecko, imageProxy));
   app.route('/api/v1', createShareApiRoutes(shareStore, coingecko, imageProxy));

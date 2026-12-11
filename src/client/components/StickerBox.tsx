@@ -11,6 +11,7 @@ import {
   FolderHeart,
   Globe,
   GripHorizontal,
+  Link2,
   Palette,
   Rocket,
   Search,
@@ -329,6 +330,8 @@ export const StickerBox = memo(function StickerBox({
   const [resolvingCa, setResolvingCa] = useState(false);
   const [resolvedCa, setResolvedCa] = useState<MemecoinResolveResponse | null>(null);
   const [caError, setCaError] = useState<string | null>(null);
+  const [blinkNote, setBlinkNote] = useState<string | null>(null);
+  const [sharingBlink, setSharingBlink] = useState(false);
   const [flipLeft, setFlipLeft] = useState('pepe');
   const [flipRight, setFlipRight] = useState('wif');
   const [mascotMeta, setMascotMeta] = useState<string | null>(null);
@@ -341,12 +344,38 @@ export const StickerBox = memo(function StickerBox({
   const [onchainPools, setOnchainPools] = useState<OnchainPoolItem[]>([]);
   const [searchingCoins, setSearchingCoins] = useState(false);
 
+  /** Checks the token trades on Solana, then copies and opens its Blink (Solana Action) link. */
+  const handleShareBlink = async (query: string) => {
+    setSharingBlink(true);
+    setBlinkNote(null);
+    try {
+      const actionUrl = `${window.location.origin}/api/actions/raid/${encodeURIComponent(query)}`;
+      const res = await fetch(actionUrl);
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { message?: string } | null;
+        setBlinkNote(body?.message ?? 'This token cannot be shared as a Blink.');
+        return;
+      }
+      const blinkUrl = `https://dial.to/?action=solana-action:${encodeURIComponent(actionUrl)}`;
+      await navigator.clipboard.writeText(blinkUrl).catch(() => undefined);
+      window.open(blinkUrl, '_blank', 'noopener,noreferrer');
+      setBlinkNote(
+        'Blink link copied. Post it on X: it unfurls as the live sticker with Buy buttons.',
+      );
+    } catch {
+      setBlinkNote('Could not build the Blink. Try again shortly.');
+    } finally {
+      setSharingBlink(false);
+    }
+  };
+
   const handleResolveCa = async (queryOverride?: string) => {
     const q = (queryOverride ?? caInput).trim();
     if (!q) return;
     if (queryOverride !== undefined) setCaInput(queryOverride);
     setResolvingCa(true);
     setCaError(null);
+    setBlinkNote(null);
     try {
       const res = await resolveMemecoin(q);
       setResolvedCa(res);
@@ -1319,7 +1348,24 @@ export const StickerBox = memo(function StickerBox({
                         >
                           <span>+ Drop</span>
                         </button>
+                        <button
+                          type="button"
+                          className="toy-btn toy-btn-berry toy-btn-sm ca-blink-btn"
+                          disabled={sharingBlink}
+                          title="Share a Solana Blink: the live sticker with Buy buttons, routed through Jupiter"
+                          onClick={() => {
+                            const q =
+                              resolvedCa.token.kind === 'coin'
+                                ? resolvedCa.token.id
+                                : `${resolvedCa.token.network}:${resolvedCa.token.address}`;
+                            void handleShareBlink(q);
+                          }}
+                        >
+                          <Link2 size={13} aria-hidden="true" />
+                          <span>{sharingBlink ? 'Building Blink…' : 'Share as Solana Blink'}</span>
+                        </button>
                       </div>
+                      {blinkNote && <div className="ca-blink-note">{blinkNote}</div>}
                     </div>
                   )}
                 </div>
